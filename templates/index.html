@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#08090D" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" type="image/png" href="/static/icon-192.png" />
+  <link rel="apple-touch-icon" href="/static/icon-192.png" />
+  <title>DMGram</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- GIRIS EKRANI -->
+  <div id="login-view" class="screen center-screen">
+    <div class="login-card">
+      <div class="brand-mark">DM<span>Gram</span></div>
+      <p class="muted login-sub">Ozel sohbet, gruplar, notlar ve birlikte dinle</p>
+      <form id="login-form">
+        <input id="login-username" type="text" placeholder="Kullanici adi" autocomplete="username" required />
+        <input id="login-password" type="password" placeholder="Sifre" autocomplete="current-password" required />
+        <button type="submit" class="btn-primary">Giris Yap</button>
+        <div id="login-error" class="error-text"></div>
+      </form>
+      <button id="btn-install-login" class="btn-secondary full-w mt hidden" type="button">Uygulamayi Yukle (WebAPK)</button>
+    </div>
+  </div>
+
+  <!-- ANA UYGULAMA -->
+  <div id="app-view" class="screen hidden">
+    <!-- 1) ANA SAYFA -->
+    <div id="inbox-panel" class="panel">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="brand-mark sm">DM<span>Gram</span></span>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-install-app" class="install-chip hidden" type="button">Yukle</button>
+          <button id="btn-toggle-search" class="icon-btn" aria-label="Ara" title="Ara">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          </button>
+          <button id="btn-new-chat" class="icon-btn" aria-label="Yeni Sohbet" title="Yeni Mesaj / Grup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
+          <button id="btn-open-admin" class="icon-btn hidden" aria-label="Admin" title="Admin & Depolama">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </button>
+          <button id="btn-open-profile" class="avatar-btn" aria-label="Profil" title="Profilim">
+            <div id="top-me-avatar" class="avatar xs-av"></div>
+          </button>
+        </div>
+      </header>
+
+      <div id="inbox-search-wrap" class="search-bar-wrap hidden">
+        <div class="search-pill">
+          <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="inbox-search-input" type="text" placeholder="Sohbet veya grup ara..." autocomplete="off" />
+          <button id="btn-clear-search" class="icon-btn tiny hidden" type="button">✕</button>
+        </div>
+      </div>
+
+      <div class="inbox-scroll">
+        <section class="strip-block">
+          <div class="section-head"><span>Hikayeler</span></div>
+          <div id="stories-strip" class="h-strip"></div>
+        </section>
+
+        <section class="strip-block notes-block">
+          <div class="section-head"><span>Notlar</span></div>
+          <div id="notes-strip" class="h-strip notes-strip"></div>
+        </section>
+
+        <section class="dm-block">
+          <div class="section-head"><span>Mesajlar</span></div>
+          <div id="conversations-list" class="conv-list"></div>
+        </section>
+      </div>
+
+      <nav class="bottom-nav">
+        <button id="nav-inbox" class="nav-btn active" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Mesajlar</span>
+        </button>
+        <button id="nav-story" class="nav-btn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/></svg>
+          <span>Hikaye</span>
+        </button>
+        <button id="nav-note" class="nav-btn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <span>Notum</span>
+        </button>
+        <button id="nav-profile" class="nav-btn" type="button">
+          <div id="nav-me-avatar" class="avatar nav-av"></div>
+          <span>Profil</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- 2) SOHBET EKRANI (DM & GRUP) -->
+    <div id="chat-panel" class="panel hidden">
+      <header class="topbar chat-topbar">
+        <button id="btn-back-inbox" class="icon-btn" aria-label="Geri">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <div id="chat-peer-trigger" class="chat-peer-info">
+          <div class="avatar-wrap">
+            <div id="chat-peer-avatar" class="avatar sm"></div>
+            <span id="chat-peer-dot" class="online-dot sm hidden"></span>
+          </div>
+          <div class="peer-meta">
+            <div id="chat-peer-name" class="peer-name truncate"></div>
+            <div id="chat-peer-status" class="peer-status muted truncate"></div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-chat-playlist" class="icon-btn" title="Calma Listesi & Birlikte Dinle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </button>
+          <button id="btn-chat-theme" class="icon-btn" title="Sohbet Rengi">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18 2 2 0 0 0 2-2v-.5a2 2 0 0 1 2-2h.5a2 2 0 0 0 2-2 6 6 0 0 0-6.5-11.5Z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- BIRLIKTE DINLE (JAM) CANLI CUBUGU -->
+      <div id="jam-bar" class="jam-bar hidden">
+        <img id="jam-cover" class="jam-cover" alt="" />
+        <div id="jam-open-lyrics" class="jam-meta">
+          <div class="row gap-sm">
+            <span class="eq-bars"><i></i><i></i><i></i></span>
+            <span id="jam-title" class="bold truncate"></span>
+          </div>
+          <div id="jam-sub" class="muted xs truncate"></div>
+        </div>
+        <button id="jam-play-btn" class="play-pill sm" type="button">⏸</button>
+        <button id="jam-leave-btn" class="icon-btn tiny" type="button" title="Jam Kapat">✕</button>
+      </div>
+
+      <div id="messages-box" class="messages-box"></div>
+
+      <div id="typing-indicator" class="typing-wrap hidden">
+        <div class="typing-bubble"><span></span><span></span><span></span></div>
+        <span id="typing-name" class="muted xs"></span>
+      </div>
+
+      <div id="upload-progress-wrap" class="upload-bar hidden">
+        <div id="upload-progress-fill" class="upload-fill"></div>
+        <span id="upload-progress-text">Yukleniyor...</span>
+      </div>
+
+      <div id="reply-bar" class="reply-bar hidden">
+        <div class="reply-bar-text">
+          <strong id="reply-bar-name"></strong>
+          <span id="reply-bar-preview"></span>
+        </div>
+        <button id="btn-cancel-reply" class="icon-btn tiny" type="button">✕</button>
+      </div>
+
+      <!-- SES KAYIT CUBUGU -->
+      <div id="voice-rec-bar" class="voice-rec-bar hidden">
+        <span class="rec-dot"></span>
+        <span id="voice-rec-time" class="bold">00:00</span>
+        <span class="muted xs flex1">Ses kaydediliyor...</span>
+        <button id="btn-voice-cancel" class="btn-danger sm" type="button">Iptal</button>
+        <button id="btn-voice-send" class="btn-primary sm" type="button">Gonder</button>
+      </div>
+
+      <!-- MESAJ YAZMA ALANI -->
+      <form id="message-form" class="composer-wrap">
+        <div class="composer-pill">
+          <label class="composer-icon" title="Foto/Video Gonder (Orijinal Kalite)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+            <input id="chat-file-input" type="file" accept="image/*,video/*" hidden />
+          </label>
+          <button id="btn-view-once-toggle" class="once-toggle" type="button" title="Sonraki fotograf tek seferlik olsun">1x</button>
+          <button id="btn-chat-share-song" class="composer-icon" type="button" title="Sohbete Sarki Gonder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </button>
+          <input id="message-input" type="text" placeholder="Mesaj yaz..." autocomplete="off" />
+          <button id="btn-voice-rec" class="composer-icon" type="button" title="Sesli Mesaj">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          </button>
+          <button id="btn-send-msg" type="submit" class="send-circle hidden" aria-label="Gonder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- 3) TAM EKRAN KULLANICI PROFIL SAYFASI -->
+    <div id="profile-panel" class="panel hidden">
+      <header class="topbar chat-topbar">
+        <button id="btn-back-profile" class="icon-btn" aria-label="Geri">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <div class="peer-meta flex1">
+          <div id="pp-top-username" class="peer-name truncate"></div>
+        </div>
+        <button id="pp-logout-btn" class="icon-btn hidden" title="Cikis Yap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </header>
+
+      <div class="profile-scroll">
+        <div class="pp-hero">
+          <div id="pp-avatar-ring" class="pp-avatar-ring">
+            <div id="pp-avatar" class="avatar xl"></div>
+          </div>
+          <label id="pp-avatar-upload-wrap" class="btn-ghost xs hidden">
+            Fotografi Degistir
+            <input id="pp-avatar-input" type="file" accept="image/*" hidden />
+          </label>
+          <div id="pp-display-name" class="pp-name"></div>
+          <div id="pp-handle" class="muted xs"></div>
+          <p id="pp-bio" class="pp-bio"></p>
+
+          <div class="pp-stats">
+            <div class="pp-stat"><strong id="pp-stat-groups">0</strong><span class="muted xs">Grup</span></div>
+            <div class="pp-stat"><strong id="pp-stat-media">0</strong><span class="muted xs">Medya</span></div>
+          </div>
+
+          <div id="pp-actions-me" class="row gap mt hidden full-w">
+            <button id="btn-pp-edit" class="btn-secondary flex1" type="button">Profili Duzenle</button>
+            <button id="btn-pp-cf" class="btn-secondary flex1" type="button">★ Yakin Arkadaslar</button>
+          </div>
+          <div id="pp-actions-other" class="row gap mt hidden full-w">
+            <button id="btn-pp-dm" class="btn-primary flex1" type="button">Mesaj Gonder</button>
+            <button id="btn-pp-toggle-cf" class="btn-secondary" type="button">☆ Yakin</button>
+          </div>
+          <button id="btn-install-profile" class="btn-secondary full-w mt-sm hidden" type="button">Uygulamayi Telefona Yukle (WebAPK)</button>
+        </div>
+
+        <div id="pp-song-card" class="music-card mx-14 hidden"></div>
+
+        <div class="pp-media-section">
+          <div class="section-head"><span id="pp-media-title">Paylasilan Medyalar</span></div>
+          <div id="pp-media-grid" class="media-grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET: SOHBET / GRUP CALMA LISTESI & BIRLIKTE DINLE (JAM) -->
+  <div id="modal-playlist" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Calma Listesi &amp; Birlikte Dinle</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <p class="muted xs no-mt">Bu sohbette paylasilan sarkilar otomatik birikir. Herhangi birine basarak odadaki herkesle senkronize (Jam) dinleyebilirsin.</p>
+      <div class="row gap mt-sm mb-sm">
+        <button id="btn-pl-add-song" class="btn-primary flex1" type="button">+ Listeye Sarki Ekle &amp; Jam Baslat</button>
+      </div>
+      <div id="playlist-items" class="simple-list"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: TAM EKRAN JAM / SARKI SOZLERI -->
+  <div id="modal-jam-lyrics" class="modal hidden">
+    <div class="modal-card jam-lyrics-card">
+      <div id="jl-bg" class="blur-bg"></div>
+      <div class="jam-lyrics-inner">
+        <div class="modal-head">
+          <span class="xs accent-txt bold">BIRLIKTE DINLE • SENKRONIZE</span>
+          <button class="icon-btn tiny close-modal">✕</button>
+        </div>
+        <div class="row gap mt-sm">
+          <img id="jl-cover" class="track-cover lg" alt="" />
+          <div class="track-meta">
+            <div id="jl-title" class="bold truncate"></div>
+            <div id="jl-artist" class="muted xs truncate"></div>
+          </div>
+        </div>
+        <div id="jl-lyrics-stage" class="lyrics-stage tall">
+          <div class="lyric-line prev"></div>
+          <div class="lyric-line curr"></div>
+          <div class="lyric-line next"></div>
+        </div>
+        <div class="jam-controls">
+          <input id="jl-seek" type="range" min="0" max="180" value="0" />
+          <div class="row space-between xs muted">
+            <span id="jl-curr-time">00:00</span>
+            <span id="jl-dur-time">00:00</span>
+          </div>
+          <div class="row center-row gap mt-sm">
+            <button id="jl-prev" class="icon-btn" type="button">⏮</button>
+            <button id="jl-play" class="play-pill lg" type="button">⏸</button>
+            <button id="jl-next" class="icon-btn" type="button">⏭</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET: SOHBET TEMA RENGI -->
+  <div id="modal-chat-theme" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Sohbet Vurgu Rengi</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <div id="theme-swatches" class="theme-grid">
+        <button type="button" class="theme-opt" data-color="#3797F0"><span style="background:#3797F0"></span>Mavi</button>
+        <button type="button" class="theme-opt" data-color="#8B5CF6"><span style="background:#8B5CF6"></span>Mor</button>
+        <button type="button" class="theme-opt" data-color="#10B981"><span style="background:#10B981"></span>Zumrut</button>
+        <button type="button" class="theme-opt" data-color="#F43F5E"><span style="background:#F43F5E"></span>Kizil</button>
+        <button type="button" class="theme-opt" data-color="#F97316"><span style="background:#F97316"></span>Turuncu</button>
+        <button type="button" class="theme-opt" data-color="#4B5563"><span style="background:#4B5563"></span>Monokrom</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET: MESAJ UZUN BASMA AKSIYON MENUSU -->
+  <div id="modal-msg-actions" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div id="ma-reacts" class="ma-react-row">
+        <button data-emoji="❤️" type="button">❤️</button>
+        <button data-emoji="😂" type="button">😂</button>
+        <button data-emoji="😮" type="button">😮</button>
+        <button data-emoji="😢" type="button">😢</button>
+        <button data-emoji="🔥" type="button">🔥</button>
+        <button data-emoji="👍" type="button">👍</button>
+      </div>
+      <div class="ma-btn-list">
+        <button id="ma-reply" class="ma-btn" type="button">Yanitla</button>
+        <button id="ma-copy" class="ma-btn" type="button">Metni Kopyala</button>
+        <button id="ma-edit" class="ma-btn hidden" type="button">Mesaji Duzenle</button>
+        <button id="ma-delete" class="ma-btn danger-txt hidden" type="button">Herkesten Sil</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET: YENI MESAJ / GRUP OLUSTUR -->
+  <div id="modal-new-chat" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Yeni Sohbet</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <div class="seg-tabs">
+        <button id="tab-new-dm" class="seg-btn active" type="button">Direkt Mesaj</button>
+        <button id="tab-new-group" class="seg-btn" type="button">Grup Olustur</button>
+      </div>
+      <div id="pane-new-dm">
+        <input id="new-chat-search" type="text" placeholder="Kullanici ara..." autocomplete="off" />
+        <div id="new-chat-list" class="simple-list mt-sm"></div>
+      </div>
+      <div id="pane-new-group" class="hidden">
+        <input id="new-group-name" type="text" maxlength="50" placeholder="Grup adi..." autocomplete="off" />
+        <div class="muted xs mb-sm">Uyeleri sec:</div>
+        <div id="new-group-members" class="simple-list"></div>
+        <button id="btn-create-group-submit" class="btn-primary mt" type="button">Grubu Olustur</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET: GRUP BILGISI -->
+  <div id="modal-group-info" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Grup Bilgisi</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <div class="row gap">
+        <input id="gi-name-input" type="text" class="no-mb" placeholder="Grup adi" />
+        <button id="gi-save-name" class="btn-primary sm hidden" type="button">Kaydet</button>
+      </div>
+      <div class="section-head no-px mt"><span>Uyeler</span></div>
+      <div id="gi-members-list" class="simple-list"></div>
+      <div id="gi-add-wrap" class="mt hidden">
+        <div class="section-head no-px"><span>Uye Ekle</span></div>
+        <div id="gi-add-list" class="simple-list"></div>
+      </div>
+      <button id="gi-leave-btn" class="btn-danger full-w mt" type="button">Gruptan Ayril</button>
+    </div>
+  </div>
+
+  <!-- SHEET: PROFIL DUZENLE -->
+  <div id="modal-profile-edit" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Profili Duzenle</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <input id="prof-edit-name" type="text" placeholder="Gorunen Ad" />
+      <textarea id="prof-edit-bio" rows="2" maxlength="160" placeholder="Biyografi"></textarea>
+      <div id="prof-selected-song" class="selected-song-box hidden"></div>
+      <div class="row gap">
+        <button id="btn-prof-pick-song" class="btn-secondary flex1" type="button">♪ Profil Sarkisi Sabitle</button>
+        <button id="btn-prof-clear-song" class="btn-ghost hidden" type="button">Kaldir</button>
+      </div>
+      <button id="btn-prof-save" class="btn-primary mt" type="button">Kaydet</button>
+    </div>
+  </div>
+
+  <!-- SHEET: YAKIN ARKADASLAR -->
+  <div id="modal-close-friends" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Yakin Arkadaslar</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <p class="muted xs no-mt">Yesil halkali hikayelerini sadece sectigin kisiler gorur.</p>
+      <div id="cf-users-list" class="simple-list mt-sm"></div>
+    </div>
+  </div>
+
+  <!-- SHEET: NOT OLUSTUR -->
+  <div id="modal-note-edit" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Not Birak</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <textarea id="note-text-input" maxlength="80" rows="2" placeholder="Aklindan ne geciyor? (max 80 karakter)"></textarea>
+      <div id="note-selected-song" class="selected-song-box hidden"></div>
+      <div class="row gap">
+        <button id="btn-note-pick-song" class="btn-secondary" type="button">♪ Sarki Ekle</button>
+        <button id="btn-note-clear-song" class="btn-ghost hidden" type="button">Kaldir</button>
+      </div>
+      <div class="row gap mt">
+        <button id="btn-note-delete" class="btn-danger hidden" type="button">Sil</button>
+        <button id="btn-note-save" class="btn-primary" type="button">Paylas</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NOT GORUNTULE -->
+  <div id="modal-note-view" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="row gap">
+          <div id="nv-avatar" class="avatar sm"></div>
+          <div>
+            <div id="nv-name" class="bold"></div>
+            <div id="nv-time" class="muted xs"></div>
+          </div>
+        </div>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <div id="nv-text" class="nv-text"></div>
+      <div id="nv-music-box" class="music-card rel-card hidden">
+        <div id="nv-music-bg" class="blur-bg"></div>
+        <div class="rel-inner">
+          <div class="music-card-head">
+            <img id="nv-cover" class="track-cover lg" alt="" />
+            <div class="track-meta">
+              <div id="nv-song-title" class="bold truncate"></div>
+              <div id="nv-song-artist" class="muted xs truncate"></div>
+            </div>
+            <button id="nv-play-toggle" class="play-pill" type="button">⏸</button>
+          </div>
+          <div id="nv-lyrics-stage" class="lyrics-stage">
+            <div class="lyric-line prev"></div>
+            <div class="lyric-line curr"></div>
+            <div class="lyric-line next"></div>
+          </div>
+        </div>
+      </div>
+      <div id="nv-reply-wrap" class="row gap mt">
+        <input id="nv-reply-input" type="text" class="no-mb" placeholder="Nota yanit ver..." />
+        <button id="nv-reply-send" class="btn-primary sm" type="button">Gonder</button>
+      </div>
+      <div id="nv-owner-actions" class="row gap mt hidden">
+        <button id="nv-edit-btn" class="btn-secondary flex1" type="button">Duzenle</button>
+        <button id="nv-del-btn" class="btn-danger flex1" type="button">Sil</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET: HIKAYE EKLE -->
+  <div id="modal-story-create" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Hikaye Paylas</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <label class="file-drop">
+        <span id="story-file-label">Fotograf veya Video Sec (Orijinal Kalite)</span>
+        <input id="story-file-input" type="file" accept="image/*,video/*" hidden />
+      </label>
+      <input id="story-overlay-input" type="text" maxlength="120" placeholder="Hikaye ustu yazi (opsiyonel)" />
+      <input id="story-caption-input" type="text" maxlength="200" placeholder="Alt aciklama (opsiyonel)" />
+      <div id="story-selected-song" class="selected-song-box hidden"></div>
+      <div class="row gap">
+        <button id="btn-story-pick-song" class="btn-secondary flex1" type="button">♪ Sarki Ekle</button>
+        <button id="btn-story-clear-song" class="btn-ghost hidden" type="button">Kaldir</button>
+      </div>
+      <div id="story-lyrics-options" class="sub-box mt-sm hidden">
+        <div class="muted xs mb-xs">Soz Sablonu</div>
+        <div class="pill-row" id="story-style-pills">
+          <button type="button" class="chip active" data-style="classic">Akan</button>
+          <button type="button" class="chip" data-style="typewriter">Vurgu</button>
+          <button type="button" class="chip" data-style="poster">Buyuk</button>
+          <button type="button" class="chip" data-style="card">Kart</button>
+          <button type="button" class="chip" data-style="hidden">Gorunmez</button>
+        </div>
+        <div class="muted xs mb-xs mt-sm">Konum</div>
+        <div class="pill-row" id="story-pos-pills">
+          <button type="button" class="chip" data-pos="top">Ust</button>
+          <button type="button" class="chip" data-pos="center">Orta</button>
+          <button type="button" class="chip active" data-pos="bottom">Alt</button>
+        </div>
+      </div>
+      <div class="mt-sm">
+        <button id="btn-toggle-poll" class="btn-ghost xs no-px" type="button">+ Anket Ekle (Opsiyonel)</button>
+        <div id="story-poll-box" class="sub-box hidden">
+          <input id="story-poll-q" type="text" maxlength="100" placeholder="Anket sorusu..." />
+          <div class="row gap">
+            <input id="story-poll-a" type="text" maxlength="40" class="no-mb" placeholder="Secenek 1 (Evet)" />
+            <input id="story-poll-b" type="text" maxlength="40" class="no-mb" placeholder="Secenek 2 (Hayir)" />
+          </div>
+        </div>
+      </div>
+      <label class="cf-toggle mt-sm">
+        <input id="story-cf-check" type="checkbox" />
+        <span>★ Sadece Yakin Arkadaslarla Paylas (Yesil Halka)</span>
+      </label>
+      <div id="story-upload-status" class="muted xs mt-sm"></div>
+      <button id="btn-story-submit" class="btn-primary mt" type="button">Hikayeyi Paylas</button>
+    </div>
+  </div>
+
+  <!-- TAM EKRAN HIKAYE IZLEYICI -->
+  <div id="story-viewer" class="story-viewer hidden">
+    <div id="sv-bars" class="sv-bars"></div>
+    <div class="sv-header">
+      <div class="row gap">
+        <div id="sv-avatar" class="avatar sm"></div>
+        <div>
+          <div class="row gap-sm">
+            <span id="sv-name" class="bold"></span>
+            <span id="sv-cf-badge" class="cf-badge hidden">★ Yakin</span>
+          </div>
+          <div id="sv-time" class="muted xs"></div>
+        </div>
+      </div>
+      <div class="row gap-sm">
+        <button id="sv-delete-btn" class="icon-btn tiny hidden" title="Sil">🗑</button>
+        <button id="sv-close-btn" class="icon-btn tiny">✕</button>
+      </div>
+    </div>
+
+    <div id="sv-stage" class="sv-stage">
+      <div id="sv-tap-prev" class="sv-tap left"></div>
+      <div id="sv-tap-next" class="sv-tap right"></div>
+      <img id="sv-img" class="sv-media hidden" alt="" />
+      <video id="sv-video" class="sv-media hidden" playsinline></video>
+      <div id="sv-overlay-text" class="sv-overlay-text hidden"></div>
+      <div id="sv-poll-card" class="sv-poll-card hidden">
+        <div id="sv-poll-q" class="sv-poll-q"></div>
+        <div class="sv-poll-opts">
+          <button id="sv-poll-btn-a" class="sv-poll-btn" type="button"></button>
+          <button id="sv-poll-btn-b" class="sv-poll-btn" type="button"></button>
+        </div>
+      </div>
+      <div id="sv-lyrics-overlay" class="sv-lyrics-overlay hidden">
+        <div id="sv-card-inner" class="sv-album-card hidden">
+          <img id="sv-card-cover" class="track-cover" alt="" />
+          <div class="track-meta">
+            <div id="sv-card-title" class="bold truncate"></div>
+            <div id="sv-card-artist" class="muted xs truncate"></div>
+          </div>
+        </div>
+        <div id="sv-lyrics-text-wrap">
+          <div id="sv-song-chip" class="sv-song-chip"></div>
+          <div class="lyric-line prev"></div>
+          <div class="lyric-line curr"></div>
+          <div class="lyric-line next"></div>
+        </div>
+      </div>
+      <div id="sv-caption" class="sv-caption hidden"></div>
+    </div>
+
+    <div id="sv-footer-owner" class="sv-footer hidden">
+      <button id="sv-viewers-btn" class="btn-secondary flex1" type="button">Gorenler (0)</button>
+    </div>
+    <div id="sv-footer-guest" class="sv-footer hidden">
+      <input id="sv-reply-input" type="text" class="no-mb" placeholder="Hikayeye yanit ver..." />
+      <button id="sv-like-btn" class="sv-heart-btn" type="button" title="Sessiz Begen">♡</button>
+      <button id="sv-reply-send" class="btn-primary sm" type="button">Gonder</button>
+    </div>
+  </div>
+
+  <!-- SHEET: HIKAYE GORENLER -->
+  <div id="modal-viewers" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Hikayeyi Gorenler</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <div id="viewers-list" class="simple-list"></div>
+    </div>
+  </div>
+
+  <!-- SHEET: MUZIK SECICI + WAVEFORM -->
+  <div id="modal-music" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 id="music-modal-title">Muzik Sec</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <div class="seg-tabs">
+        <button id="tab-music-cached" class="seg-btn active" type="button">Sunucuda Hazir</button>
+        <button id="tab-music-search" class="seg-btn" type="button">YouTube'da Ara</button>
+      </div>
+      <form id="music-search-form" class="row gap hidden">
+        <input id="music-search-input" type="text" class="no-mb" placeholder="Sarki veya sanatci ara..." />
+        <button type="submit" class="btn-primary sm">Ara</button>
+      </form>
+      <div id="music-status" class="muted xs mt-sm"></div>
+      <div id="music-results" class="music-results"></div>
+
+      <div id="music-trimmer" class="music-card mt hidden">
+        <div class="music-card-head">
+          <img id="mt-cover" class="track-cover lg" alt="" />
+          <div class="track-meta">
+            <div id="mt-title" class="bold truncate"></div>
+            <div id="mt-artist" class="muted xs truncate"></div>
+          </div>
+          <button id="mt-play-btn" class="play-pill" type="button">▶</button>
+        </div>
+        <div id="mt-trim-wrap" class="trimmer-control">
+          <div class="row space-between xs muted">
+            <span>30 sn kesit sec</span>
+            <strong id="mt-time-label" class="accent-txt">00:00 - 00:30</strong>
+          </div>
+          <div id="mt-waveform" class="waveform-bars"></div>
+          <input id="mt-slider" type="range" min="0" max="120" value="0" />
+        </div>
+        <div id="mt-lyrics-stage" class="lyrics-stage compact">
+          <div class="lyric-line prev"></div>
+          <div class="lyric-line curr"></div>
+          <div class="lyric-line next"></div>
+        </div>
+        <button id="mt-confirm-btn" class="btn-primary mt-sm" type="button">Bu Sarkiyi Kullan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET: ADMIN PANELI (KULLANICILAR + DEPOLAMA & YEDEK) -->
+  <div id="modal-admin" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Admin Paneli</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <div class="seg-tabs">
+        <button id="tab-adm-users" class="seg-btn active" type="button">Kullanicilar</button>
+        <button id="tab-adm-storage" class="seg-btn" type="button">Depolama &amp; Yedek</button>
+      </div>
+      <div id="pane-adm-users">
+        <form id="admin-add-form" class="admin-form">
+          <input id="adm-user" type="text" placeholder="Kullanici adi" required />
+          <input id="adm-name" type="text" placeholder="Gorunen ad" required />
+          <input id="adm-pass" type="password" placeholder="Sifre (min 4)" required />
+          <select id="adm-role">
+            <option value="user">Kullanici</option>
+            <option value="admin">Admin</option>
+          </select>
+          <button type="submit" class="btn-primary">Kullanici Ekle</button>
+        </form>
+        <div id="admin-msg" class="muted xs mt-sm"></div>
+        <div id="admin-users-list" class="simple-list mt-sm"></div>
+      </div>
+      <div id="pane-adm-storage" class="hidden">
+        <div id="adm-storage-stats" class="storage-grid"></div>
+        <button id="btn-adm-clean-audio" class="btn-secondary full-w mt" type="button">30 Gunden Eski Muzik Onbellegini Temizle</button>
+        <button id="btn-adm-backup-db" class="btn-primary full-w mt-sm" type="button">Veritabanini Indir (dmgram.db)</button>
+        <div id="admin-storage-msg" class="muted xs mt-sm"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIGHTBOX (ORIJINAL MEDYA + TEK SEFERLIK FOTO) -->
+  <div id="lightbox" class="modal hidden">
+    <div class="lightbox-inner">
+      <div class="lightbox-bar">
+        <a id="lb-download" class="btn-secondary sm" download>Orijinal Indir</a>
+        <span id="lb-once-banner" class="once-banner hidden">Tek Seferlik Fotograf • Kapatinca Silinir</span>
+        <button id="lb-close" class="icon-btn tiny">✕</button>
+      </div>
+      <img id="lb-img" class="lb-content hidden" alt="" />
+      <video id="lb-video" class="lb-content hidden" controls playsinline></video>
+    </div>
+  </div>
+
+  <audio id="global-audio" preload="auto"></audio>
+  <script src="/static/app.js"></script>
+</body>
+</html>
