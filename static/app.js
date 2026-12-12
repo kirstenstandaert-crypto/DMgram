@@ -158,7 +158,9 @@
     $("inbox-panel").classList.toggle("hidden", name !== "inbox");
     $("chat-panel").classList.toggle("hidden", name !== "chat");
     $("profile-panel").classList.toggle("hidden", name !== "profile");
-    if (name !== "profile" && state.audioMode !== "jam") stopAudio();
+    if ($("music-panel")) $("music-panel").classList.toggle("hidden", name !== "music");
+    if (name !== "profile" && (state.audioMode !== "jam" && state.audioMode !== "radio") && state.audioMode !== "radio") stopAudio();
+    window.DMGram?.onShowPanel?.(name);
   }
 
   async function api(path, opts = {}) {
@@ -187,13 +189,13 @@
       $("lb-video").pause();
       $("lb-video").removeAttribute("src");
     }
-    if ((modalEl.id === "modal-note-view" || modalEl.id === "modal-music") && state.audioMode !== "jam") {
+    if ((modalEl.id === "modal-note-view" || modalEl.id === "modal-music") && (state.audioMode !== "jam" && state.audioMode !== "radio")) {
       stopAudio();
     }
   }
 
   function closeAllModals() {
-    if (state.audioMode !== "jam") stopAudio();
+    if ((state.audioMode !== "jam" && state.audioMode !== "radio")) stopAudio();
     document.querySelectorAll(".modal").forEach((m) => m.classList.add("hidden"));
     $("lb-video").pause();
   }
@@ -287,6 +289,7 @@
     stopAudio();
     if (!track || !track.audio_url) return;
     state.audioMode = mode;
+    window.DMGram?.onAudioModeChanged?.();
     state.audioLoopStart = Math.max(0, Number(startSec || 0));
     state.audioLoopEnd = state.audioLoopStart + SEGMENT_LEN;
     state.activeLyrics = track.lyrics || [];
@@ -490,13 +493,38 @@
         loadNotes();
       } else if (msg.type === "story_updated") {
         loadStories();
+      } else if (msg.type === "sticker_updated") {
+        window.DMGram?.onStickerUpdated?.();
       }
     };
 
+    ws.onopen = () => {
+      clearInterval(state._wsPing);
+      state._wsPing = setInterval(() => {
+        if (ws.readyState === 1) ws.send(JSON.stringify({ type: "ping" }));
+      }, 25000);
+    };
+
     ws.onclose = () => {
+      clearInterval(state._wsPing);
       if (state.token) setTimeout(connectWS, 3000);
     };
   }
+
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden || !state.token) return;
+    if (!state.ws || state.ws.readyState > 1) connectWS();
+    if (state.activeChat) {
+      try {
+        const ep = state.activeChat.kind === "group"
+          ? `/api/groups/${state.activeChat.id}/messages`
+          : `/api/messages/${state.activeChat.id}`;
+        const { messages } = await api(ep);
+        state.messages = messages;
+        renderMessages();
+      } catch {}
+    }
+  });
 
   // ---------- BIRLIKTE DINLE (JAM) & CALMA LISTESI ----------
   function applyChatAccent(color) {
@@ -586,6 +614,7 @@
 
     const sameTrack = state.audioMode === "jam" && audioEl.src && audioEl.src.includes(t.video_id);
     state.audioMode = "jam";
+    window.DMGram?.onAudioModeChanged?.();
     state.activeLyrics = t.lyrics || [];
     state.activeLyricsStageEl = $("jl-lyrics-stage");
 
@@ -1233,7 +1262,7 @@
 
   function closeStoryViewer() {
     clearInterval(state.svTimer);
-    if (state.audioMode !== "jam") stopAudio();
+    if ((state.audioMode !== "jam" && state.audioMode !== "radio")) stopAudio();
     $("sv-video").pause();
     $("story-viewer").classList.add("hidden");
     loadStories();
@@ -1288,7 +1317,7 @@
 
   function renderCurrentStory() {
     clearInterval(state.svTimer);
-    if (state.audioMode !== "jam") stopAudio();
+    if ((state.audioMode !== "jam" && state.audioMode !== "radio")) stopAudio();
     state.svPaused = false;
     state.svElapsedMs = 0;
 
@@ -1474,7 +1503,7 @@
     state.activeChat = null;
     state.activeJam = null;
     $("jam-bar").classList.add("hidden");
-    stopAudio();
+    if (state.audioMode !== "radio") stopAudio();
     showPeerTyping(false);
     showPanel("inbox");
     loadConversations();
@@ -1573,6 +1602,8 @@
               </div>
             </div>
           </div>`;
+      } else if (m.sticker) {
+        bodyHTML = `<div class="msg-sticker"><img src="${esc(m.sticker.image_url)}" alt="${esc(m.sticker.name || "Cikartma")}" loading="lazy" /></div>`;
       } else if (m.media) {
         if (m.media.media_type === "audio") {
           bodyHTML = `
@@ -1594,7 +1625,7 @@
         }
       }
 
-      const isMediaOnly = Boolean(m.media && m.media.media_type !== "audio" && !m.view_once && !m.text && !m.reply_to && !m.song);
+      const isMediaOnly = Boolean(((m.media && m.media.media_type !== "audio") || m.sticker) && !m.view_once && !m.text && !m.reply_to && !m.song);
       const reactHTML = m.reactions?.length
         ? `<div class="msg-reactions">${m.reactions.map((r) => `<span class="react-pill">${esc(r.emoji)}</span>`).join("")}</div>`
         : "";
@@ -1865,10 +1896,11 @@
         ? `/api/groups/${state.activeChat.id}/messages`
         : `/api/messages/${state.activeChat.id}`;
       try {
-        await api(ep, {
+        const res = await api(ep, {
           method: "POST",
           body: { text: "", song_id: track.video_id, song_start: start || 0, reply_to_id: state.replyTo?.id || null },
         });
+        if (res && res.message) appendOrUpdateMessage(res.message);
         state.replyTo = null;
         $("reply-bar").classList.add("hidden");
       } catch (e) {
@@ -1920,7 +1952,8 @@
           const ep = state.activeChat.kind === "group"
             ? `/api/groups/${state.activeChat.id}/messages`
             : `/api/messages/${state.activeChat.id}`;
-          await api(ep, { method: "POST", body: { text: "", media_id: uploaded.media_id, reply_to_id: state.replyTo?.id || null } });
+          const res = await api(ep, { method: "POST", body: { text: "", media_id: uploaded.media_id, reply_to_id: state.replyTo?.id || null } });
+          if (res && res.message) appendOrUpdateMessage(res.message);
           state.replyTo = null;
           $("reply-bar").classList.add("hidden");
         } catch (err) {
@@ -1953,20 +1986,46 @@
     if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") state.mediaRecorder.stop();
   });
 
+  function appendOrUpdateMessage(msg) {
+    if (!msg || !state.activeChat) return;
+    if (state.activeChat.kind === "group" && msg.group_id !== state.activeChat.id) return;
+    if (
+      state.activeChat.kind === "dm" &&
+      !((msg.sender_id === state.activeChat.id && msg.receiver_id === state.me.id) ||
+        (msg.sender_id === state.me.id && msg.receiver_id === state.activeChat.id))
+    ) return;
+    const idx = state.messages.findIndex((x) => x.id === msg.id);
+    if (idx >= 0) state.messages[idx] = msg;
+    else state.messages.push(msg);
+    renderMessages();
+    loadConversations();
+  }
+
   on("message-form", "submit", async (e) => {
     e.preventDefault();
     if (!state.activeChat) return;
     const text = $("message-input").value.trim();
     if (!text) return;
+    const prevReply = state.replyTo;
     $("message-input").value = "";
     syncComposerButtons();
-    const replyId = state.replyTo ? state.replyTo.id : null;
     state.replyTo = null;
     $("reply-bar").classList.add("hidden");
     const ep = state.activeChat.kind === "group"
       ? `/api/groups/${state.activeChat.id}/messages`
       : `/api/messages/${state.activeChat.id}`;
-    await api(ep, { method: "POST", body: { text, reply_to_id: replyId } });
+    try {
+      const res = await api(ep, { method: "POST", body: { text, reply_to_id: prevReply ? prevReply.id : null } });
+      if (res && res.message) appendOrUpdateMessage(res.message);
+    } catch (err) {
+      $("message-input").value = text;
+      syncComposerButtons();
+      if (prevReply) {
+        state.replyTo = prevReply;
+        $("reply-bar").classList.remove("hidden");
+      }
+      alert("Mesaj gonderilemedi: " + err.message);
+    }
   });
 
   on("chat-file-input", "change", async (e) => {
@@ -1991,7 +2050,8 @@
       const ep = state.activeChat.kind === "group"
         ? `/api/groups/${state.activeChat.id}/messages`
         : `/api/messages/${state.activeChat.id}`;
-      await api(ep, { method: "POST", body: { text: "", media_id: uploaded.media_id, view_once: isOnce, reply_to_id: state.replyTo?.id || null } });
+      const res = await api(ep, { method: "POST", body: { text: "", media_id: uploaded.media_id, view_once: isOnce, reply_to_id: state.replyTo?.id || null } });
+      if (res && res.message) appendOrUpdateMessage(res.message);
       state.replyTo = null;
       $("reply-bar").classList.add("hidden");
     } catch (err) {
@@ -2019,7 +2079,7 @@
   }
 
   async function openMusicPicker(callback, mode = "segment", title = "Muzik Sec") {
-    if (state.audioMode !== "jam") stopAudio();
+    if ((state.audioMode !== "jam" && state.audioMode !== "radio")) stopAudio();
     state.musicCallback = callback;
     state.musicMode = mode;
     state.musicDraft = null;
@@ -2141,7 +2201,7 @@
     const start = state.musicMode === "segment" ? Number($("mt-slider").value || 0) : 0;
     const cb = state.musicCallback;
     const draft = state.musicDraft;
-    if (state.audioMode !== "jam") stopAudio();
+    if ((state.audioMode !== "jam" && state.audioMode !== "radio")) stopAudio();
     $("modal-music").classList.add("hidden");
     if (cb) cb(draft, start);
   });
@@ -2257,6 +2317,12 @@
     else { $("lb-img").src = url; $("lb-img").classList.remove("hidden"); }
     $("lightbox").classList.remove("hidden");
   }
+
+  window.DMGram = {
+    state, $, on, esc, api, audioEl, showPanel,
+    renderLyricsAt, notifyListening, loadNotes,
+    openMusicPicker, closeModalEl, closeAllModals, stopAudio, fmtSec, appendOrUpdateMessage,
+  };
 
   boot();
 })();

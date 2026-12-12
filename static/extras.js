@@ -1,0 +1,523 @@
+(() => {
+  const G = window.DMGram;
+  if (!G) return;
+  const { state, $, on, esc, api, audioEl, showPanel, renderLyricsAt, notifyListening, loadNotes, closeModalEl, fmtSec } = G;
+
+  // ---------- DURUM ----------
+  const extra = {
+    stickers: [],
+    stickerImg: null,
+    stickerShape: "rounded", // square | rounded | circle
+    radioTracks: [],
+    radioIndex: -1,
+    radioShuffle: true,
+    radioAutoNote: localStorage.getItem("dmgram_radio_auto_note") === "1",
+    radioSeeking: false,
+    musicReturnTo: "inbox",
+  };
+
+  // ---------- MINI OYNATICI ----------
+  function syncMiniPlayer() {
+    const bar = $("global-mini-player");
+    if (!bar) return;
+    const track = extra.radioTracks[extra.radioIndex];
+    const musicOpen = !$("music-panel").classList.contains("hidden");
+    const active = state.audioMode === "radio" && Boolean(track) && !musicOpen;
+    bar.classList.toggle("hidden", !active);
+    if (track) {
+      $("gmp-cover").src = track.thumbnail || "";
+      $("gmp-title").textContent = track.title;
+      $("gmp-sub").textContent = `${track.artist}${extra.radioShuffle ? " • Radyo" : ""}`;
+      $("gmp-play-btn").textContent = audioEl.paused ? "▶" : "⏸";
+    }
+  }
+
+  G.onShowPanel = (panelName) => {
+    $("music-panel")?.classList.toggle("hidden", panelName !== "music");
+    $("nav-inbox")?.classList.toggle("active", panelName === "inbox");
+    $("nav-music")?.classList.toggle("active", panelName === "music");
+    syncMiniPlayer();
+  };
+
+  G.onAudioModeChanged = () => syncMiniPlayer();
+
+  // ---------- MUZIK & RADYO PANELI ----------
+  async function openMusicHub(returnTo = "inbox") {
+    extra.musicReturnTo = returnTo;
+    showPanel("music");
+    const toggle = $("mp-share-note-toggle");
+    if (toggle) toggle.checked = extra.radioAutoNote;
+    $("mp-shuffle-btn")?.classList.toggle("active", extra.radioShuffle);
+    await loadRadioLibrary();
+    syncRadioStage();
+  }
+
+  async function loadRadioLibrary() {
+    const status = $("mp-lib-status");
+    if (status) status.textContent = "Sunucudaki sarkilar yukleniyor...";
+    try {
+      const { tracks } = await api("/api/music/cached");
+      const currentVid = extra.radioTracks[extra.radioIndex]?.video_id;
+      extra.radioTracks = tracks || [];
+      if (currentVid) {
+        extra.radioIndex = extra.radioTracks.findIndex((t) => t.video_id === currentVid);
+      }
+      if (status) {
+        status.textContent = extra.radioTracks.length
+          ? `${extra.radioTracks.length} sarki sunucuda hazir (aninda calar).`
+          : "Henuz kayitli sarki yok. Asagidan YouTube'da arayip ilk sarkini cal.";
+      }
+      renderRadioList();
+    } catch (e) {
+      if (status) status.textContent = e.message;
+    }
+  }
+
+  function renderRadioList() {
+    const box = $("mp-track-list");
+    if (!box) return;
+    if (!extra.radioTracks.length) {
+      box.innerHTML = "";
+      return;
+    }
+    const currVid = extra.radioTracks[extra.radioIndex]?.video_id;
+    box.innerHTML = extra.radioTracks.map((t, i) => `
+      <div class="music-item ${t.video_id === currVid && state.audioMode === "radio" ? "playing-item" : ""}" data-ridx="${i}">
+        <img class="track-cover" src="${esc(t.thumbnail)}" alt="" />
+        <div class="track-meta">
+          <div class="bold truncate">${esc(t.title)}</div>
+          <div class="muted xs truncate">${esc(t.artist)} • ${fmtSec(t.duration)}</div>
+        </div>
+        <span class="accent-txt xs bold">${t.video_id === currVid && state.audioMode === "radio" ? "♫" : "▶"}</span>
+      </div>
+    `).join("");
+
+    box.querySelectorAll("[data-ridx]").forEach((el) => {
+      el.addEventListener("click", () => playRadioAt(Number(el.dataset.ridx)));
+    });
+  }
+
+  function syncRadioStage() {
+    const track = extra.radioTracks[extra.radioIndex];
+    const emptyEl = $("mp-empty-stage");
+    const cardEl = $("mp-now-card");
+    if (!track) {
+      emptyEl?.classList.remove("hidden");
+      cardEl?.classList.add("hidden");
+      return;
+    }
+    emptyEl?.classList.add("hidden");
+    cardEl?.classList.remove("hidden");
+    $("mp-bg").style.backgroundImage = track.thumbnail ? `url("${track.thumbnail}")` : "";
+    $("mp-cover").src = track.thumbnail || "";
+    $("mp-title").textContent = track.title;
+    $("mp-artist").textContent = track.artist;
+    $("mp-play-btn").textContent = audioEl.paused ? "▶" : "⏸";
+    renderLyricsAt($("mp-lyrics-stage"), track.lyrics || [], audioEl.currentTime || 0);
+    renderRadioList();
+    syncMiniPlayer();
+  }
+
+  async function shareTrackToNote(track, silent = true) {
+    if (!track) return;
+    try {
+      await api("/api/notes", {
+        method: "POST",
+        body: { text: "🎧 Dinliyor", song_id: track.video_id, song_start: 0 },
+      });
+      await loadNotes();
+      if (!silent) {
+        const msg = $("mp-note-feedback");
+        if (msg) {
+          msg.textContent = "Notta paylasildi: 🎧 Dinliyor";
+          setTimeout(() => { msg.textContent = ""; }, 2500);
+        }
+      }
+    } catch (e) {
+      if (!silent) alert(e.message);
+    }
+  }
+
+  function playRadioAt(index) {
+    if (!extra.radioTracks.length) return;
+    const len = extra.radioTracks.length;
+    extra.radioIndex = ((index % len) + len) % len;
+    const track = extra.radioTracks[extra.radioIndex];
+
+    state.audioMode = "radio";
+    state.activeLyrics = track.lyrics || [];
+    state.activeLyricsStageEl = $("mp-lyrics-stage");
+
+    audioEl.src = track.audio_url;
+    audioEl.onloadedmetadata = () => {
+      audioEl.currentTime = 0;
+      $("mp-seek").max = String(Math.floor(audioEl.duration || track.duration || 180));
+      $("mp-dur-time").textContent = fmtSec(audioEl.duration || track.duration || 0);
+      audioEl.play().catch(() => {});
+      notifyListening(track);
+      syncRadioStage();
+    };
+    syncRadioStage();
+    if (extra.radioAutoNote) shareTrackToNote(track, true);
+  }
+
+  function playNextRadio(dir = 1) {
+    if (!extra.radioTracks.length) return;
+    if (extra.radioShuffle && extra.radioTracks.length > 1) {
+      let next = extra.radioIndex;
+      while (next === extra.radioIndex) {
+        next = Math.floor(Math.random() * extra.radioTracks.length);
+      }
+      playRadioAt(next);
+    } else {
+      playRadioAt(extra.radioIndex + dir);
+    }
+  }
+
+  function toggleRadioPlay() {
+    if (!extra.radioTracks.length) return;
+    if (state.audioMode !== "radio" || !audioEl.src) {
+      playRadioAt(extra.radioIndex >= 0 ? extra.radioIndex : 0);
+      return;
+    }
+    if (audioEl.paused) {
+      audioEl.play().catch(() => {});
+      notifyListening(extra.radioTracks[extra.radioIndex]);
+    } else {
+      audioEl.pause();
+      notifyListening(null);
+    }
+    syncRadioStage();
+  }
+
+  // Ses olaylarini Radyo ile senkron tut
+  audioEl.addEventListener("timeupdate", () => {
+    if (state.audioMode !== "radio") return;
+    const track = extra.radioTracks[extra.radioIndex];
+    if (!track) return;
+    renderLyricsAt($("mp-lyrics-stage"), track.lyrics || [], audioEl.currentTime);
+    if (!extra.radioSeeking && isFinite(audioEl.duration)) {
+      $("mp-seek").max = String(Math.floor(audioEl.duration));
+      $("mp-seek").value = String(Math.floor(audioEl.currentTime));
+      $("mp-curr-time").textContent = fmtSec(audioEl.currentTime);
+      $("mp-dur-time").textContent = fmtSec(audioEl.duration);
+    }
+  });
+
+  audioEl.addEventListener("play", () => {
+    if (state.audioMode === "radio") {
+      if ($("mp-play-btn")) $("mp-play-btn").textContent = "⏸";
+      if ($("gmp-play-btn")) $("gmp-play-btn").textContent = "⏸";
+    }
+  });
+
+  audioEl.addEventListener("pause", () => {
+    if (state.audioMode === "radio") {
+      if ($("mp-play-btn")) $("mp-play-btn").textContent = "▶";
+      if ($("gmp-play-btn")) $("gmp-play-btn").textContent = "▶";
+    }
+  });
+
+  audioEl.addEventListener("ended", () => {
+    if (state.audioMode === "radio" && extra.radioTracks.length) {
+      playNextRadio(1);
+    }
+  });
+
+  // Radyo / Muzik Butonlari
+  on("nav-music", "click", () => openMusicHub("inbox"));
+  on("btn-back-music", "click", () => {
+    const dest = extra.musicReturnTo === "chat" && state.activeChat ? "chat" : "inbox";
+    showPanel(dest);
+  });
+  on("mp-play-btn", "click", toggleRadioPlay);
+  on("mp-prev-btn", "click", () => playNextRadio(-1));
+  on("mp-next-btn", "click", () => playNextRadio(1));
+  on("mp-start-radio-btn", "click", () => {
+    if (!extra.radioTracks.length) return alert("Once asagidan bir sarki ara ve ekle.");
+    extra.radioShuffle = true;
+    $("mp-shuffle-btn")?.classList.add("active");
+    playRadioAt(Math.floor(Math.random() * extra.radioTracks.length));
+  });
+  on("mp-shuffle-btn", "click", () => {
+    extra.radioShuffle = !extra.radioShuffle;
+    $("mp-shuffle-btn")?.classList.toggle("active", extra.radioShuffle);
+    syncMiniPlayer();
+  });
+  on("mp-seek", "input", () => { extra.radioSeeking = true; $("mp-curr-time").textContent = fmtSec($("mp-seek").value); });
+  on("mp-seek", "change", () => {
+    extra.radioSeeking = false;
+    if (state.audioMode === "radio") audioEl.currentTime = Number($("mp-seek").value || 0);
+  });
+
+  on("mp-share-note-toggle", "change", (e) => {
+    extra.radioAutoNote = e.target.checked;
+    localStorage.setItem("dmgram_radio_auto_note", extra.radioAutoNote ? "1" : "0");
+    if (extra.radioAutoNote && state.audioMode === "radio" && extra.radioTracks[extra.radioIndex]) {
+      shareTrackToNote(extra.radioTracks[extra.radioIndex], false);
+    }
+  });
+
+  on("mp-share-note-once", "click", () => {
+    const track = extra.radioTracks[extra.radioIndex];
+    if (!track) return alert("Once bir sarki cal.");
+    shareTrackToNote(track, false);
+  });
+
+  // Mini oynatici butonlari
+  on("gmp-info", "click", () => {
+    const ret = !$("chat-panel").classList.contains("hidden") ? "chat" : "inbox";
+    openMusicHub(ret);
+  });
+  on("gmp-play-btn", "click", (e) => { e.stopPropagation(); toggleRadioPlay(); });
+  on("gmp-next-btn", "click", (e) => { e.stopPropagation(); playNextRadio(1); });
+  on("gmp-close-btn", "click", (e) => {
+    e.stopPropagation();
+    G.stopAudio();
+    syncMiniPlayer();
+  });
+
+  // Muzik Paneli Ici YouTube Arama
+  on("mp-search-form", "submit", async (e) => {
+    e.preventDefault();
+    const q = $("mp-search-input").value.trim();
+    if (!q) return;
+    const status = $("mp-search-status");
+    const box = $("mp-search-results");
+    status.textContent = "YouTube'da araniyor...";
+    box.innerHTML = "";
+    try {
+      const { results } = await api(`/api/music/search?q=${encodeURIComponent(q)}`);
+      status.textContent = results.length ? `${results.length} sonuc bulundu (tiklayinca calar).` : "Sonuc bulunamadi.";
+      box.innerHTML = results.map((r, i) => `
+        <div class="music-item" data-sidx="${i}">
+          <img class="track-cover" src="${esc(r.thumbnail)}" alt="" />
+          <div class="track-meta">
+            <div class="bold truncate">${esc(r.title)}</div>
+            <div class="muted xs truncate">${esc(r.artist)} • ${fmtSec(r.duration)}</div>
+          </div>
+          <span class="accent-txt xs bold">Cal</span>
+        </div>
+      `).join("");
+      box.querySelectorAll("[data-sidx]").forEach((el) => {
+        el.addEventListener("click", async () => {
+          const item = results[Number(el.dataset.sidx)];
+          status.textContent = "Sunucuya indiriliyor / hazirlaniyor...";
+          try {
+            const { track } = await api("/api/music/prepare", { method: "POST", body: item });
+            status.textContent = `Hazir: ${track.title}`;
+            box.innerHTML = "";
+            $("mp-search-input").value = "";
+            await loadRadioLibrary();
+            const idx = extra.radioTracks.findIndex((t) => t.video_id === track.video_id);
+            playRadioAt(idx >= 0 ? idx : 0);
+          } catch (err) {
+            status.textContent = "Hata: " + err.message;
+          }
+        });
+      });
+    } catch (err) {
+      status.textContent = "Hata: " + err.message;
+    }
+  });
+
+  // ---------- CIKARTMA CEKMECESI & OLUSTURUCU ----------
+  async function loadStickers() {
+    const grid = $("sticker-grid");
+    if (!grid) return;
+    try {
+      const { stickers } = await api("/api/stickers");
+      extra.stickers = stickers || [];
+      if (!extra.stickers.length) {
+        grid.innerHTML = `<div class="muted xs center" style="grid-column:1/-1;padding:18px 0;">Henuz cikartma yok. "Olustur" sekmesinden kendi cikartmani yap.</div>`;
+        return;
+      }
+      grid.innerHTML = extra.stickers.map((st) => {
+        const canDel = state.me && (st.creator_id === state.me.id || state.me.role === "admin");
+        return `
+          <div class="sticker-cell" data-stk-id="${st.id}">
+            <img src="${esc(st.image_url)}" alt="${esc(st.name)}" loading="lazy" />
+            ${canDel ? `<button class="stk-del-btn" data-del-id="${st.id}" type="button" title="Sil">✕</button>` : ""}
+          </div>`;
+      }).join("");
+
+      grid.querySelectorAll(".sticker-cell").forEach((cell) => {
+        cell.addEventListener("click", async (e) => {
+          if (e.target.closest(".stk-del-btn")) return;
+          if (!state.activeChat) return;
+          const sid = Number(cell.dataset.stkId);
+          closeModalEl($("modal-stickers"));
+          const ep = state.activeChat.kind === "group"
+            ? `/api/groups/${state.activeChat.id}/messages`
+            : `/api/messages/${state.activeChat.id}`;
+          try {
+            const res = await api(ep, {
+              method: "POST",
+              body: { text: "", sticker_id: sid, reply_to_id: state.replyTo?.id || null },
+            });
+            if (res && res.message && G.appendOrUpdateMessage) G.appendOrUpdateMessage(res.message);
+            state.replyTo = null;
+            $("reply-bar")?.classList.add("hidden");
+          } catch (err) {
+            alert("Cikartma gonderilemedi: " + err.message);
+          }
+        });
+      });
+
+      grid.querySelectorAll(".stk-del-btn").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          if (!confirm("Bu cikartma silinsin mi?")) return;
+          await api(`/api/stickers/${btn.dataset.delId}`, { method: "DELETE" });
+          loadStickers();
+        });
+      });
+    } catch (e) {
+      grid.innerHTML = `<div class="muted xs center" style="grid-column:1/-1;">${esc(e.message)}</div>`;
+    }
+  }
+
+  G.onStickerUpdated = () => {
+    if (!$("modal-stickers")?.classList.contains("hidden")) loadStickers();
+  };
+
+  function drawStickerPreview() {
+    const canvas = $("stk-canvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const W = 512, H = 512;
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.save();
+    // Sekil kirpma
+    ctx.beginPath();
+    if (extra.stickerShape === "circle") {
+      ctx.arc(W / 2, H / 2, W / 2 - 8, 0, Math.PI * 2);
+    } else if (extra.stickerShape === "rounded") {
+      const r = 84, p = 8;
+      ctx.moveTo(p + r, p);
+      ctx.lineTo(W - p - r, p);
+      ctx.quadraticCurveTo(W - p, p, W - p, p + r);
+      ctx.lineTo(W - p, H - p - r);
+      ctx.quadraticCurveTo(W - p, H - p, W - p - r, H - p);
+      ctx.lineTo(p + r, H - p);
+      ctx.quadraticCurveTo(p, H - p, p, H - p - r);
+      ctx.lineTo(p, p + r);
+      ctx.quadraticCurveTo(p, p, p + r, p);
+    } else {
+      ctx.rect(8, 8, W - 16, H - 16);
+    }
+    ctx.closePath();
+    ctx.clip();
+
+    if (extra.stickerImg) {
+      const img = extra.stickerImg;
+      const scale = Math.max(W / img.width, H / img.height);
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    } else {
+      ctx.fillStyle = "#1E2129";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#9297A1";
+      ctx.font = "600 28px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Fotograf Sec", W / 2, H / 2 + 10);
+    }
+
+    // Opsiyonel alt yazi (klasik beyaz + siyah konturlu cikartma yazisi)
+    const caption = ($("stk-caption-input")?.value || "").trim();
+    if (caption) {
+      ctx.font = "900 54px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = "#08090D";
+      ctx.strokeText(caption, W / 2, H - 34, W - 48);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillText(caption, W / 2, H - 34, W - 48);
+    }
+    ctx.restore();
+  }
+
+  on("btn-chat-stickers", "click", () => {
+    $("tab-stk-list").classList.add("active");
+    $("tab-stk-create").classList.remove("active");
+    $("pane-stk-list").classList.remove("hidden");
+    $("pane-stk-create").classList.add("hidden");
+    $("modal-stickers").classList.remove("hidden");
+    loadStickers();
+  });
+
+  on("tab-stk-list", "click", () => {
+    $("tab-stk-list").classList.add("active");
+    $("tab-stk-create").classList.remove("active");
+    $("pane-stk-list").classList.remove("hidden");
+    $("pane-stk-create").classList.add("hidden");
+    loadStickers();
+  });
+
+  on("tab-stk-create", "click", () => {
+    $("tab-stk-create").classList.add("active");
+    $("tab-stk-list").classList.remove("active");
+    $("pane-stk-create").classList.remove("hidden");
+    $("pane-stk-list").classList.add("hidden");
+    drawStickerPreview();
+  });
+
+  on("stk-file-input", "change", (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => { extra.stickerImg = img; drawStickerPreview(); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+  });
+
+  on("stk-caption-input", "input", drawStickerPreview);
+
+  $("stk-shape-pills")?.querySelectorAll(".chip").forEach((c) => {
+    c.addEventListener("click", () => {
+      extra.stickerShape = c.dataset.shape;
+      $("stk-shape-pills").querySelectorAll(".chip").forEach((x) => x.classList.toggle("active", x === c));
+      drawStickerPreview();
+    });
+  });
+
+  on("btn-stk-save", "click", async () => {
+    if (!extra.stickerImg) return alert("Once bir fotograf sec.");
+    const btn = $("btn-stk-save");
+    const status = $("stk-create-status");
+    btn.disabled = true;
+    status.textContent = "Cikartma olusturuluyor...";
+    try {
+      const canvas = $("stk-canvas");
+      const blob = await new Promise((resolve) => {
+        canvas.toBlob((b) => {
+          if (b) return resolve(b);
+          canvas.toBlob((b2) => resolve(b2), "image/png");
+        }, "image/webp", 0.9);
+      });
+      if (!blob) throw new Error("Gorsel hazirlanamadi");
+      const ext = blob.type === "image/png" ? "png" : "webp";
+      const fd = new FormData();
+      fd.append("file", blob, `sticker.${ext}`);
+      fd.append("name", ($("stk-caption-input").value || "").trim());
+      await api("/api/stickers", { method: "POST", body: fd });
+
+      // Formu temizle ve listeye gec
+      extra.stickerImg = null;
+      $("stk-file-input").value = "";
+      $("stk-caption-input").value = "";
+      status.textContent = "";
+      $("tab-stk-list").click();
+    } catch (err) {
+      status.textContent = "Hata: " + err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+})();

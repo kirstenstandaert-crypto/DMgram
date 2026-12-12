@@ -1,3 +1,4 @@
+import io
 import asyncio
 import time
 import uuid
@@ -11,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.auth import create_token, hash_password, verify_password, verify_token
-from app.config import AUDIO_DIR, AVATARS_DIR, BASE_DIR, DB_PATH, LYRICS_DIR, NOTE_TTL_SECONDS, ORIGINALS_DIR, STORY_TTL_SECONDS, THUMBS_DIR
+from app.config import AUDIO_DIR, AVATARS_DIR, BASE_DIR, DB_PATH, LYRICS_DIR, NOTE_TTL_SECONDS, ORIGINALS_DIR, STORY_TTL_SECONDS, STICKERS_DIR, THUMBS_DIR
 from app.database import db_ctx, init_db
 from app.media import complete_chunked_upload, range_file_response, save_chunk
 from app.music import format_track_row, get_cached_track, prepare_track, search_songs
@@ -128,6 +129,20 @@ def _require_admin(user=Depends(_get_token_user)):
     return user
 
 
+def _serialize_sticker(conn, sticker_id) -> Optional[dict]:
+    if not sticker_id:
+        return None
+    r = conn.execute("SELECT * FROM stickers WHERE id = ?", (sticker_id,)).fetchone()
+    if not r:
+        return None
+    return {
+        "id": r["id"],
+        "name": r["name"] or "",
+        "creator_id": r["creator_id"],
+        "image_url": f"/api/media/sticker/{r['filename']}",
+    }
+
+
 def _serialize_media_row(m) -> Optional[dict]:
     if not m:
         return None
@@ -162,7 +177,7 @@ def _serialize_message(conn, row) -> dict:
             reply_preview = {
                 "id": r["id"],
                 "sender_name": r["display_name"],
-                "text": r["text"] or ("Sarki" if r["song_id"] else ("Medya" if r["media_id"] else "")),
+                "text": r["text"] or ("Sarki" if r["song_id"] else ("Medya" if r["media_id"] else "Cikartma")),
             }
     reacts = conn.execute("SELECT user_id, emoji FROM message_reactions WHERE message_id = ?", (row["id"],)).fetchall()
     return {
@@ -173,6 +188,7 @@ def _serialize_message(conn, row) -> dict:
         "media": media,
         "song": song,
         "song_start": row["song_start"] or 0,
+        "sticker": _serialize_sticker(conn, row["sticker_id"]) if ("sticker_id" in row.keys() and row["sticker_id"]) else None,
         "view_once": bool(row["view_once"]),
         "view_once_opened": bool(row["view_once_opened"]),
         "reply_to": reply_preview,
@@ -206,7 +222,7 @@ def _serialize_group_message(conn, row) -> dict:
             reply_preview = {
                 "id": r["id"],
                 "sender_name": r["display_name"],
-                "text": r["text"] or ("Sarki" if r["song_id"] else ("Medya" if r["media_id"] else "")),
+                "text": r["text"] or ("Sarki" if r["song_id"] else ("Medya" if r["media_id"] else "Cikartma")),
             }
     reacts = conn.execute("SELECT user_id, emoji FROM group_message_reactions WHERE message_id = ?", (row["id"],)).fetchall()
     return {
@@ -219,6 +235,7 @@ def _serialize_group_message(conn, row) -> dict:
         "media": media,
         "song": song,
         "song_start": row["song_start"] or 0,
+        "sticker": _serialize_sticker(conn, row["sticker_id"]) if ("sticker_id" in row.keys() and row["sticker_id"]) else None,
         "view_once": bool(row["view_once"]),
         "view_once_opened": bool(row["view_once_opened"]),
         "reply_to": reply_preview,
@@ -623,6 +640,7 @@ class NoteIn(BaseModel):
     text: str = ""
     song_id: Optional[str] = None
     song_start: int = 0
+    sticker_id: Optional[int] = None
 
 
 @app.get("/api/notes")
@@ -898,6 +916,7 @@ async def get_conversations(user=Depends(_get_token_user)):
                    lm.text AS last_text,
                    lm.media_id AS last_media_id,
                    lm.song_id AS last_song_id,
+                   lm.sticker_id AS last_sticker_id,
                    lm.view_once AS last_view_once,
                    lm.sender_id AS last_sender_id,
                    lm.created_at AS last_time,
@@ -919,6 +938,8 @@ async def get_conversations(user=Depends(_get_token_user)):
                 preview = prefix + r["last_text"]
             elif r["last_song_id"]:
                 preview = prefix + "♪ Sarki paylasti"
+            elif r["last_sticker_id"]:
+                preview = prefix + "Cikartma gonderdi"
             elif r["last_view_once"]:
                 preview = prefix + "Tek seferlik fotograf"
             elif r["last_media_id"]:
@@ -958,6 +979,8 @@ async def get_conversations(user=Depends(_get_token_user)):
                     body = lm["text"]
                 elif lm["song_id"]:
                     body = "♪ Sarki paylasti"
+                elif lm["sticker_id"]:
+                    body = "Cikartma gonderdi"
                 elif lm["view_once"]:
                     body = "Tek seferlik fotograf"
                 elif lm["media_id"]:
@@ -1121,7 +1144,7 @@ async def get_messages(peer_id: int, limit: int = 80, user=Depends(_get_token_us
 @app.post("/api/messages/{peer_id}")
 async def send_message(peer_id: int, body: SendMessageIn, user=Depends(_get_token_user)):
     txt = (body.text or "").strip()
-    if not txt and not body.media_id and not body.song_id:
+    if not txt and not body.media_id and not body.song_id and not body.sticker_id:
         raise HTTPException(status_code=400, detail="Bos mesaj gonderilemez")
     now = int(time.time())
     with db_ctx() as conn:
@@ -1129,10 +1152,10 @@ async def send_message(peer_id: int, body: SendMessageIn, user=Depends(_get_toke
             raise HTTPException(status_code=404, detail="Alici bulunamadi")
         cur = conn.execute(
             """
-            INSERT INTO messages (sender_id, receiver_id, text, media_id, song_id, song_start, view_once, reply_to_id, context_type, context_text, is_read, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+            INSERT INTO messages (sender_id, receiver_id, text, media_id, song_id, song_start, sticker_id, view_once, reply_to_id, context_type, context_text, is_read, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
             """,
-            (user["id"], peer_id, txt, body.media_id or None, body.song_id or None, max(0, int(body.song_start or 0)), 1 if body.view_once else 0, body.reply_to_id, body.context_type, body.context_text, now),
+            (user["id"], peer_id, txt, body.media_id or None, body.song_id or None, max(0, int(body.song_start or 0)), body.sticker_id or None, 1 if body.view_once else 0, body.reply_to_id, body.context_type, body.context_text, now),
         )
         if body.song_id:
             ck = _dm_chat_key(user["id"], peer_id)
@@ -1357,7 +1380,7 @@ async def get_group_messages(group_id: int, limit: int = 80, user=Depends(_get_t
 @app.post("/api/groups/{group_id}/messages")
 async def send_group_message(group_id: int, body: SendMessageIn, user=Depends(_get_token_user)):
     txt = (body.text or "").strip()
-    if not txt and not body.media_id and not body.song_id:
+    if not txt and not body.media_id and not body.song_id and not body.sticker_id:
         raise HTTPException(status_code=400, detail="Bos mesaj gonderilemez")
     now = int(time.time())
     with db_ctx() as conn:
@@ -1365,10 +1388,10 @@ async def send_group_message(group_id: int, body: SendMessageIn, user=Depends(_g
             raise HTTPException(status_code=403, detail="Bu grubun uyesi degilsin")
         cur = conn.execute(
             """
-            INSERT INTO group_messages (group_id, sender_id, text, media_id, song_id, song_start, view_once, reply_to_id, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO group_messages (group_id, sender_id, text, media_id, song_id, song_start, sticker_id, view_once, reply_to_id, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (group_id, user["id"], txt, body.media_id or None, body.song_id or None, max(0, int(body.song_start or 0)), 1 if body.view_once else 0, body.reply_to_id, now),
+            (group_id, user["id"], txt, body.media_id or None, body.song_id or None, max(0, int(body.song_start or 0)), body.sticker_id or None, 1 if body.view_once else 0, body.reply_to_id, now),
         )
         if body.song_id:
             ck = _group_chat_key(group_id)
@@ -1467,6 +1490,95 @@ async def react_group_message(msg_id: int, body: ReactIn, user=Depends(_get_toke
     for uid in mids:
         await manager.send_to_user(uid, ev)
     return {"reactions": reacts}
+
+
+
+
+# ---------- Cikartmalar (Stickers) ----------
+@app.get("/api/stickers")
+async def list_stickers(user=Depends(_get_token_user)):
+    with db_ctx() as conn:
+        rows = conn.execute("SELECT * FROM stickers ORDER BY id DESC LIMIT 120").fetchall()
+    return {
+        "stickers": [
+            {
+                "id": r["id"],
+                "name": r["name"] or "",
+                "creator_id": r["creator_id"],
+                "image_url": f"/api/media/sticker/{r['filename']}",
+            }
+            for r in rows
+        ]
+    }
+
+
+@app.post("/api/stickers")
+async def create_sticker(
+    file: UploadFile = File(...),
+    name: str = Form(default=""),
+    user=Depends(_get_token_user),
+):
+    raw = await file.read()
+    if not raw or len(raw) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Gorsel 8 MB altinda olmali")
+
+    fname = f"stk_{uuid.uuid4().hex[:12]}.webp"
+    dest = STICKERS_DIR / fname
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(raw)) as img:
+            img = ImageOps.exif_transpose(img)
+            if img.mode != "RGBA":
+                img = img.convert("RGBA")
+            img.thumbnail((512, 512))
+            img.save(dest, format="WEBP", quality=88, method=4)
+    except Exception:
+        ext = Path(file.filename or "sticker.png").suffix.lower() or ".png"
+        fname = f"stk_{uuid.uuid4().hex[:12]}{ext}"
+        dest = STICKERS_DIR / fname
+        dest.write_bytes(raw)
+
+    now = int(time.time())
+    clean_name = (name or "").strip()[:30]
+    with db_ctx() as conn:
+        cur = conn.execute(
+            "INSERT INTO stickers (creator_id, name, filename, created_at) VALUES (?, ?, ?, ?)",
+            (user["id"], clean_name, fname, now),
+        )
+        sid = cur.lastrowid
+    await manager.broadcast({"type": "sticker_updated"})
+    return {
+        "sticker": {
+            "id": sid,
+            "name": clean_name,
+            "creator_id": user["id"],
+            "image_url": f"/api/media/sticker/{fname}",
+        }
+    }
+
+
+@app.delete("/api/stickers/{sticker_id}")
+async def delete_sticker(sticker_id: int, user=Depends(_get_token_user)):
+    with db_ctx() as conn:
+        r = conn.execute("SELECT * FROM stickers WHERE id = ?", (sticker_id,)).fetchone()
+        if not r:
+            raise HTTPException(status_code=404, detail="Cikartma bulunamadi")
+        if r["creator_id"] != user["id"] and user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Sadece olusturan veya admin silebilir")
+        conn.execute("DELETE FROM stickers WHERE id = ?", (sticker_id,))
+    p = STICKERS_DIR / r["filename"]
+    if p.exists():
+        p.unlink(missing_ok=True)
+    await manager.broadcast({"type": "sticker_updated"})
+    return {"ok": True}
+
+
+@app.get("/api/media/sticker/{filename}")
+async def get_sticker_file(filename: str):
+    p = STICKERS_DIR / Path(filename).name
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="Cikartma dosyasi bulunamadi")
+    return FileResponse(p, headers={"Cache-Control": "public, max-age=2592000"})
 
 
 # ---------- WebSocket (P2P yok; sadece anlik sohbet, yaziyor, dinliyor, Jam) ----------
