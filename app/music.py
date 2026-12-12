@@ -1,3 +1,4 @@
+import shutil
 import asyncio
 import json
 import re
@@ -9,7 +10,7 @@ from typing import Dict, List, Optional, Tuple
 
 import httpx
 
-from app.config import AUDIO_DIR, DATA_DIR, LYRICS_DIR
+from app.config import AUDIO_DIR, BASE_DIR, DATA_DIR, LYRICS_DIR
 from app.database import db_ctx
 
 try:
@@ -24,6 +25,17 @@ except Exception:
     _ytm = None
 
 COOKIES_FILE = DATA_DIR / "cookies.txt"
+
+def _sync_cookies_from_secrets() -> None:
+    for src_path in (Path("/etc/secrets/cookies.txt"), BASE_DIR / "cookies.txt"):
+        if src_path.exists() and src_path.stat().st_size > 20:
+            try:
+                shutil.copyfile(src_path, COOKIES_FILE)
+                return
+            except Exception:
+                pass
+
+_sync_cookies_from_secrets()
 
 _download_locks: Dict[str, asyncio.Lock] = {}
 _track_mem_cache: Dict[str, dict] = {}
