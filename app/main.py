@@ -1,3 +1,4 @@
+import os
 import io
 import asyncio
 import time
@@ -1111,6 +1112,7 @@ async def get_chat_jam(chat_key: str, user=Depends(_get_token_user)):
 
 # ---------- Birebir DM Mesajlar ----------
 class SendMessageIn(BaseModel):
+    sticker_id: Optional[int] = None
     text: str = ""
     media_id: Optional[str] = None
     song_id: Optional[str] = None
@@ -1581,6 +1583,26 @@ async def get_sticker_file(filename: str):
     return FileResponse(p, headers={"Cache-Control": "public, max-age=2592000"})
 
 
+
+# ---------- WebRTC Arama Yapilandirmasi ----------
+@app.get("/api/rtc/config")
+async def get_rtc_config(user=Depends(_get_token_user)):
+    servers = [
+        {"urls": ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"]},
+    ]
+    turn_url = os.getenv("TURN_URL", "").strip()
+    turn_user = os.getenv("TURN_USER", "").strip()
+    turn_pass = os.getenv("TURN_PASS", "").strip()
+    if turn_url:
+        entry = {"urls": [u.strip() for u in turn_url.split(",") if u.strip()]}
+        if turn_user:
+            entry["username"] = turn_user
+        if turn_pass:
+            entry["credential"] = turn_pass
+        servers.append(entry)
+    return {"iceServers": servers}
+
+
 # ---------- WebSocket (P2P yok; sadece anlik sohbet, yaziyor, dinliyor, Jam) ----------
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket, token: str = Query(...)):
@@ -1649,6 +1671,27 @@ async def websocket_endpoint(ws: WebSocket, token: str = Query(...)):
                     ev = {"type": "jam_state", "chat_key": chat_key, "jam": None}
                     for uid in participants:
                         await manager.send_to_user(uid, ev)
+
+            elif ev_type in ("call_offer", "call_answer", "call_ice", "call_reject", "call_hangup", "call_busy", "call_ringing", "call_media_state"):
+                to_uid = int(data.get("to_user_id") or 0)
+                if not to_uid or to_uid == user_id:
+                    continue
+                if ev_type == "call_offer" and not manager.is_online(to_uid):
+                    await manager.send_to_user(user_id, {"type": "call_offline", "to_user_id": to_uid})
+                    continue
+                fwd = dict(data)
+                fwd["from_user_id"] = user_id
+                if ev_type == "call_offer":
+                    with db_ctx() as conn:
+                        u = conn.execute("SELECT id, username, display_name, avatar_url FROM users WHERE id = ?", (user_id,)).fetchone()
+                    if u:
+                        fwd["caller"] = {
+                            "id": u["id"],
+                            "username": u["username"],
+                            "display_name": u["display_name"],
+                            "avatar_url": u["avatar_url"] or "",
+                        }
+                await manager.send_to_user(to_uid, fwd)
 
             elif ev_type == "ping":
                 await ws.send_json({"type": "pong"})

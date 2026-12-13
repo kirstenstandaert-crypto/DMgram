@@ -102,7 +102,7 @@ button:active { transform: scale(0.97); }
   #app-view { border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
 }
 
-.panel { display: flex; flex-direction: column; height: 100%; width: 100%; }
+.panel { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; }
 
 .topbar {
   height: 54px; padding: 0 10px 0 16px;
@@ -193,7 +193,7 @@ button:active { transform: scale(0.97); }
 
 /* ALT NAVIGASYON */
 .bottom-nav { display: flex; align-items: center; justify-content: space-around; background: var(--bg); border-top: 1px solid var(--border); padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); flex-shrink: 0; }
-.nav-btn { background: transparent; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 12px; min-width: 64px; font-size: 11px; font-weight: 500; }
+.nav-btn { background: transparent; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 4px; min-width: 52px; font-size: 11px; font-weight: 500; }
 .nav-btn svg { width: 22px; height: 22px; }
 .nav-btn.active { color: var(--blue); }
 
@@ -441,3 +441,107 @@ button:active { transform: scale(0.97); }
 .lightbox-bar { position: fixed; top: 14px; right: 14px; left: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; z-index: 65; }
 .once-banner { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45); border-radius: 14px; padding: 5px 10px; font-size: 12px; font-weight: 600; }
 .lb-content { max-width: 96vw; max-height: 84dvh; object-fit: contain; border-radius: 10px; }
+
+
+/* KESINTISIZ MINI OYNATICI */
+.mini-player {
+  display: flex; align-items: center; gap: 10px; padding: 7px 12px;
+  background: linear-gradient(90deg, #121B2B 0%, #17191F 100%);
+  border-bottom: 1px solid #25324B; flex-shrink: 0;
+}
+.gmp-cover { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
+.gmp-info { flex: 1; min-width: 0; cursor: pointer; }
+
+/* MUZIK & RADYO HUB */
+.music-hub-scroll { flex: 1; overflow-y: auto; padding: 14px 14px 24px; }
+.mp-empty-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; text-align: center; }
+.note-sync-box { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; }
+.mp-track-list { display: flex; flex-direction: column; gap: 4px; }
+.music-item.playing-item { background: rgba(55, 151, 240, 0.14); border: 1px solid rgba(55, 151, 240, 0.35); }
+
+/* CIKARTMALAR */
+.sticker-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 290px; overflow-y: auto; padding: 2px; }
+.sticker-cell {
+  aspect-ratio: 1 / 1; background: var(--msg-in); border-radius: 14px; padding: 6px;
+  position: relative; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.sticker-cell:active { transform: scale(0.94); }
+.sticker-cell img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.stk-del-btn {
+  position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: rgba(8, 9, 13, 0.82); color: var(--muted); font-size: 11px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.sticker-canvas-wrap {
+  display: flex; justify-content: center; align-items: center;
+  background: repeating-conic-gradient(#17191F 0% 25%, #1E2129 0% 50%) 50% / 18px 18px;
+  border-radius: 16px; padding: 12px; border: 1px solid var(--border);
+}
+#stk-canvas { width: 196px; height: 196px; display: block; }
+.msg-sticker { padding: 2px; }
+.msg-sticker img { width: 148px; height: 148px; object-fit: contain; display: block; filter: drop-shadow(0 3px 8px rgba(0,0,0,0.45)); }
+
+
+/* TELEGRAM TARZI SESLI & GORUNTULU ARAMA */
+.call-overlay {
+  position: fixed; inset: 0; z-index: 90; background: #070A12;
+  display: flex; flex-direction: column; overflow: hidden; user-select: none;
+}
+.call-bg-blur {
+  position: absolute; inset: -30px; z-index: 0;
+  background: radial-gradient(circle at 50% 28%, rgba(55, 151, 240, 0.34), rgba(8, 9, 13, 0.96) 70%);
+  background-size: cover; background-position: center;
+  filter: blur(28px) brightness(0.42);
+}
+.call-remote-video {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; z-index: 1; background: #000;
+}
+.call-local-video {
+  position: absolute; right: 14px; top: calc(16px + env(safe-area-inset-top, 0px));
+  width: 108px; height: 154px; object-fit: cover; z-index: 4;
+  border-radius: 16px; border: 2px solid rgba(255,255,255,0.22);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.6); background: #111; transform: scaleX(-1);
+}
+.call-content {
+  position: relative; z-index: 3; flex: 1; display: flex; flex-direction: column;
+  justify-content: space-between; align-items: center;
+  padding: calc(44px + env(safe-area-inset-top, 0px)) 20px calc(36px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, rgba(8,9,13,0.62) 0%, rgba(8,9,13,0) 32%, rgba(8,9,13,0.72) 100%);
+}
+.call-top { text-align: center; max-width: 90%; }
+.call-type-pill {
+  display: inline-block; font-size: 11.5px; font-weight: 600; color: #93C5FD;
+  background: rgba(55, 151, 240, 0.18); border: 1px solid rgba(55, 151, 240, 0.35);
+  border-radius: 16px; padding: 4px 12px; margin-bottom: 10px;
+}
+.call-name { font-size: 26px; font-weight: 700; letter-spacing: -0.4px; text-shadow: 0 2px 10px rgba(0,0,0,0.7); }
+.call-status { font-size: 14.5px; color: #CBD5E1; margin-top: 6px; text-shadow: 0 1px 6px rgba(0,0,0,0.7); }
+
+.call-avatar-stage { display: flex; align-items: center; justify-content: center; flex: 1; }
+.call-pulse-wrap { position: relative; display: flex; align-items: center; justify-content: center; }
+.avatar.call-av { width: 124px; height: 124px; font-size: 44px; border: 3px solid rgba(255,255,255,0.2); position: relative; z-index: 2; }
+.pulse-ring {
+  position: absolute; width: 124px; height: 124px; border-radius: 50%;
+  border: 2px solid rgba(55, 151, 240, 0.55); opacity: 0; pointer-events: none;
+}
+.call-pulse-wrap.ringing .pulse-ring.r1 { animation: callPulse 2s infinite ease-out; }
+.call-pulse-wrap.ringing .pulse-ring.r2 { animation: callPulse 2s infinite ease-out 0.9s; }
+@keyframes callPulse {
+  0% { transform: scale(1); opacity: 0.75; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+
+.call-actions { display: flex; align-items: center; justify-content: center; gap: 24px; width: 100%; max-width: 380px; }
+.call-act-col { display: flex; flex-direction: column; align-items: center; gap: 7px; font-size: 12px; color: #E2E8F0; }
+.call-btn {
+  width: 60px; height: 60px; border-radius: 50%; color: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+}
+.call-btn svg { width: 25px; height: 25px; }
+.call-btn.accept { background: #22C55E; }
+.call-btn.decline { background: #EF4444; }
+.call-btn.decline svg { transform: rotate(135deg); }
+.call-btn.glass { background: rgba(255, 255, 255, 0.16); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.14); }
+.call-btn.glass.off { background: #FFFFFF; color: #08090D; }

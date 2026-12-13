@@ -495,6 +495,8 @@
         loadStories();
       } else if (msg.type === "sticker_updated") {
         window.DMGram?.onStickerUpdated?.();
+      } else if (msg.type && msg.type.startsWith("call_")) {
+        window.DMGram?.onCallSignal?.(msg);
       }
     };
 
@@ -1473,6 +1475,7 @@
     state.messages = messages;
     renderMessages();
     loadChatExtras(chatKey);
+    window.DMGram?.onChatChanged?.(state.activeChat);
     await api(`/api/messages/${peer.id}/read`, { method: "POST" }).catch(() => {});
     loadConversations();
   }
@@ -1497,6 +1500,7 @@
     state.messages = messages;
     renderMessages();
     loadChatExtras(chatKey);
+    window.DMGram?.onChatChanged?.(state.activeChat);
   }
 
   on("btn-back-inbox", "click", () => {
@@ -2321,7 +2325,8 @@
   window.DMGram = {
     state, $, on, esc, api, audioEl, showPanel,
     renderLyricsAt, notifyListening, loadNotes,
-    openMusicPicker, closeModalEl, closeAllModals, stopAudio, fmtSec, appendOrUpdateMessage,
+    openMusicPicker, closeModalEl, closeAllModals, stopAudio, fmtSec, appendOrUpdateMessage, avatarHTML,
+    sendWS: (obj) => { if (state.ws && state.ws.readyState === 1) { state.ws.send(JSON.stringify(obj)); return true; } return false; },
   };
 
   boot();

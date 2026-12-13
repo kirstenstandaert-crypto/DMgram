@@ -30,6 +30,20 @@
 
   <!-- ANA UYGULAMA -->
   <div id="app-view" class="screen hidden">
+    <!-- KESINTISIZ MINI MUZIK / RADYO BAR -->
+    <div id="global-mini-player" class="mini-player hidden">
+      <img id="gmp-cover" class="gmp-cover" alt="" />
+      <div id="gmp-info" class="gmp-info">
+        <div class="row gap-sm">
+          <span class="eq-bars"><i></i><i></i><i></i></span>
+          <span id="gmp-title" class="bold truncate"></span>
+        </div>
+        <div id="gmp-sub" class="muted xs truncate"></div>
+      </div>
+      <button id="gmp-play-btn" class="play-pill sm" type="button">⏸</button>
+      <button id="gmp-next-btn" class="icon-btn tiny" type="button" title="Sonraki">⏭</button>
+      <button id="gmp-close-btn" class="icon-btn tiny" type="button" title="Durdur">✕</button>
+    </div>
     <!-- 1) ANA SAYFA -->
     <div id="inbox-panel" class="panel">
       <header class="topbar">
@@ -83,6 +97,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           <span>Mesajlar</span>
         </button>
+        <button id="nav-music" class="nav-btn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <span>Muzik</span>
+        </button>
         <button id="nav-story" class="nav-btn" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/></svg>
           <span>Hikaye</span>
@@ -115,6 +133,12 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <button id="btn-call-voice" class="icon-btn hidden" title="Sesli Arama">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </button>
+          <button id="btn-call-video" class="icon-btn hidden" title="Goruntulu Arama">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+          </button>
           <button id="btn-chat-playlist" class="icon-btn" title="Calma Listesi & Birlikte Dinle">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
           </button>
@@ -175,6 +199,9 @@
             <input id="chat-file-input" type="file" accept="image/*,video/*" hidden />
           </label>
           <button id="btn-view-once-toggle" class="once-toggle" type="button" title="Sonraki fotograf tek seferlik olsun">1x</button>
+          <button id="btn-chat-stickers" class="composer-icon" type="button" title="Cikartmalar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+          </button>
           <button id="btn-chat-share-song" class="composer-icon" type="button" title="Sohbete Sarki Gonder">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
           </button>
@@ -237,6 +264,92 @@
         <div class="pp-media-section">
           <div class="section-head"><span id="pp-media-title">Paylasilan Medyalar</span></div>
           <div id="pp-media-grid" class="media-grid"></div>
+        </div>
+      </div>
+    </div>
+    <!-- 4) MUZIK & RADYO PANELI -->
+    <div id="music-panel" class="panel hidden">
+      <header class="topbar chat-topbar">
+        <button id="btn-back-music" class="icon-btn" aria-label="Geri">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <div class="peer-meta flex1">
+          <div class="peer-name">Muzik &amp; Radyo</div>
+          <div class="peer-status muted">Sitede gezerken arka planda calar</div>
+        </div>
+        <button id="mp-start-radio-btn" class="install-chip" type="button">Radyo Baslat</button>
+      </header>
+
+      <div class="music-hub-scroll">
+        <div id="mp-empty-stage" class="mp-empty-card">
+          <div class="bold">DMGram Radyo</div>
+          <p class="muted xs mt-sm">Sunucudaki sarkilari karisik dinle veya YouTube'dan yeni sarki ekleyip aninda cal. Istersen dinledigin sarki otomatik notuna dusun.</p>
+        </div>
+
+        <div id="mp-now-card" class="music-card rel-card hidden">
+          <div id="mp-bg" class="blur-bg"></div>
+          <div class="rel-inner">
+            <div class="music-card-head">
+              <img id="mp-cover" class="track-cover lg" alt="" />
+              <div class="track-meta">
+                <div id="mp-title" class="bold truncate"></div>
+                <div id="mp-artist" class="muted xs truncate"></div>
+              </div>
+              <button id="mp-shuffle-btn" class="chip active" type="button" title="Karisik Radyo Modu">🔀 Radyo</button>
+            </div>
+
+            <div id="mp-lyrics-stage" class="lyrics-stage">
+              <div class="lyric-line prev"></div>
+              <div class="lyric-line curr"></div>
+              <div class="lyric-line next"></div>
+            </div>
+
+            <div class="jam-controls mt-sm">
+              <input id="mp-seek" type="range" min="0" max="180" value="0" />
+              <div class="row space-between xs muted">
+                <span id="mp-curr-time">00:00</span>
+                <span id="mp-dur-time">00:00</span>
+              </div>
+              <div class="row center-row gap mt-sm">
+                <button id="mp-prev-btn" class="icon-btn" type="button">⏮</button>
+                <button id="mp-play-btn" class="play-pill lg" type="button">▶</button>
+                <button id="mp-next-btn" class="icon-btn" type="button">⏭</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- NOTTA OTOMATIK PAYLASIM ANAHTARI -->
+        <div class="note-sync-box mt">
+          <label class="row space-between clickable">
+            <div>
+              <div class="bold" style="font-size:13.5px;">🎧 Dinlerken Notta Paylas</div>
+              <div class="muted xs">Caldigin sarki otomatik notuna duser</div>
+            </div>
+            <input id="mp-share-note-toggle" type="checkbox" />
+          </label>
+          <div class="row space-between mt-sm">
+            <span id="mp-note-feedback" class="accent-txt xs"></span>
+            <button id="mp-share-note-once" class="btn-secondary sm" type="button">Simdi Notta Paylas</button>
+          </div>
+        </div>
+
+        <!-- YOUTUBE ARA VE CAL -->
+        <div class="mt">
+          <div class="section-head no-px"><span>Sarki Ara &amp; Cal</span></div>
+          <form id="mp-search-form" class="row gap">
+            <input id="mp-search-input" type="text" class="no-mb" placeholder="Sarki veya sanatci ara..." />
+            <button type="submit" class="btn-primary sm">Ara</button>
+          </form>
+          <div id="mp-search-status" class="muted xs mt-sm"></div>
+          <div id="mp-search-results" class="music-results"></div>
+        </div>
+
+        <!-- SUNUCUDA HAZIR KUTUPHANE -->
+        <div class="mt">
+          <div class="section-head no-px"><span>Sunucuda Hazir Sarkilar</span></div>
+          <div id="mp-lib-status" class="muted xs"></div>
+          <div id="mp-track-list" class="mp-track-list mt-sm"></div>
         </div>
       </div>
     </div>
@@ -699,7 +812,116 @@
     </div>
   </div>
 
+  <!-- SHEET: CIKARTMALAR & CIKARTMA OLUSTUR -->
+  <div id="modal-stickers" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Cikartmalar</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <div class="seg-tabs">
+        <button id="tab-stk-list" class="seg-btn active" type="button">Cikartmalar</button>
+        <button id="tab-stk-create" class="seg-btn" type="button">+ Cikartma Olustur</button>
+      </div>
+
+      <div id="pane-stk-list">
+        <div id="sticker-grid" class="sticker-grid"></div>
+      </div>
+
+      <div id="pane-stk-create" class="hidden">
+        <div class="sticker-canvas-wrap">
+          <canvas id="stk-canvas" width="512" height="512"></canvas>
+        </div>
+        <label class="btn-secondary full-w center mt-sm" style="display:block;cursor:pointer;">
+          Fotograf Sec
+          <input id="stk-file-input" type="file" accept="image/*" hidden />
+        </label>
+        <div class="pill-row mt-sm" id="stk-shape-pills">
+          <button type="button" class="chip active" data-shape="rounded">Yuvarlak Kose</button>
+          <button type="button" class="chip" data-shape="circle">Daire</button>
+          <button type="button" class="chip" data-shape="square">Kare</button>
+        </div>
+        <input id="stk-caption-input" type="text" maxlength="28" class="mt-sm" placeholder="Ustune kisa yazi (opsiyonel)" />
+        <div id="stk-create-status" class="muted xs"></div>
+        <button id="btn-stk-save" class="btn-primary mt-sm" type="button">Cikartmayi Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TELEGRAM TARZI SESLI / GORUNTULU ARAMA EKRANI -->
+  <div id="call-overlay" class="call-overlay hidden">
+    <div id="call-bg-blur" class="call-bg-blur"></div>
+
+    <!-- Goruntulu Arama Katmani -->
+    <video id="call-remote-video" class="call-remote-video hidden" autoplay playsinline></video>
+    <video id="call-local-video" class="call-local-video hidden" autoplay playsinline muted></video>
+    <audio id="call-remote-audio" autoplay playsinline></audio>
+
+    <div class="call-content">
+      <div class="call-top">
+        <div id="call-type-pill" class="call-type-pill">Sesli Arama</div>
+        <div id="call-peer-name" class="call-name"></div>
+        <div id="call-status-text" class="call-status">Araniyor...</div>
+      </div>
+
+      <div id="call-avatar-stage" class="call-avatar-stage">
+        <div id="call-pulse" class="call-pulse-wrap">
+          <span class="pulse-ring r1"></span>
+          <span class="pulse-ring r2"></span>
+          <div id="call-avatar" class="avatar call-av"></div>
+        </div>
+      </div>
+
+      <!-- Gelen Arama Butonlari -->
+      <div id="call-incoming-actions" class="call-actions hidden">
+        <div class="call-act-col">
+          <button id="btn-call-reject" class="call-btn decline" type="button" title="Reddet">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/></svg>
+          </button>
+          <span>Reddet</span>
+        </div>
+        <div class="call-act-col">
+          <button id="btn-call-accept" class="call-btn accept" type="button" title="Kabul Et">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </button>
+          <span>Yanitla</span>
+        </div>
+      </div>
+
+      <!-- Aktif / Giden Arama Butonlari -->
+      <div id="call-active-actions" class="call-actions hidden">
+        <div class="call-act-col">
+          <button id="btn-call-mute" class="call-btn glass" type="button" title="Mikrofon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          </button>
+          <span id="lbl-call-mute">Sessiz</span>
+        </div>
+        <div id="wrap-call-cam" class="call-act-col hidden">
+          <button id="btn-call-cam" class="call-btn glass" type="button" title="Kamera">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+          </button>
+          <span id="lbl-call-cam">Kamera</span>
+        </div>
+        <div id="wrap-call-flip" class="call-act-col hidden">
+          <button id="btn-call-flip" class="call-btn glass" type="button" title="Kamera Cevir">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
+          </button>
+          <span>Cevir</span>
+        </div>
+        <div class="call-act-col">
+          <button id="btn-call-hangup" class="call-btn decline" type="button" title="Kapat">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/></svg>
+          </button>
+          <span>Kapat</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <audio id="global-audio" preload="auto"></audio>
   <script src="/static/app.js"></script>
+  <script src="/static/extras.js"></script>
+  <script src="/static/call.js"></script>
 </body>
 </html>
