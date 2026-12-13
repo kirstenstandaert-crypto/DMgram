@@ -125,6 +125,15 @@
     return d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
   }
 
+  function fmtCallDur(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    if (s < 60) return `${s} sn`;
+    const m = Math.floor(s / 60), rem = s % 60;
+    if (m < 60) return (rem === 0 || m >= 10) ? `${m} dk` : `${m} dk ${rem} sn`;
+    const h = Math.floor(m / 60), rm = m % 60;
+    return rm ? `${h} sa ${rm} dk` : `${h} sa`;
+  }
+
   function fmtSec(sec) {
     const s = Math.max(0, Math.floor(sec || 0));
     return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -1587,6 +1596,38 @@
       const nextMsg = state.messages[idx + 1];
       const showMeta = !nextMsg || nextMsg.sender_id !== m.sender_id || fmtDateDivider(nextMsg.created_at) !== dStr || (lastMyMsg && lastMyMsg.id === m.id);
 
+      if (m.context_type === "call") {
+        const [cMode, cStatus, cDurStr] = (m.context_text || "audio|missed|0").split("|");
+        const isVid = cMode === "video";
+        const isMissed = cStatus !== "completed";
+        let cTitle = "";
+        let cSub = "";
+        if (cStatus === "completed") {
+          cTitle = (isMe ? "Giden " : "Gelen ") + (isVid ? "goruntulu arama" : "sesli arama");
+          cSub = fmtCallDur(Number(cDurStr || 0));
+        } else if (cStatus === "rejected") {
+          cTitle = isVid ? "Goruntulu arama" : "Sesli arama";
+          cSub = isMe ? "Reddedildi" : "Reddettin";
+        } else {
+          cTitle = isVid ? "Cevapsiz goruntulu arama" : "Cevapsiz sesli arama";
+          cSub = isMe ? "Cevaplanmadi" : "Geri aramak icin dokun";
+        }
+        const icoSvg = isVid
+          ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>`
+          : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
+        return `
+          ${dateHTML}
+          <div class="msg-row ${isMe ? "me" : "them"}" data-msg-id="${m.id}">
+            <div class="msg-call-card ${isMissed ? "missed" : ""}" data-callback-mode="${isVid ? "video" : "audio"}">
+              <div class="call-card-ico ${isMissed ? "missed" : ""}">${icoSvg}</div>
+              <div class="call-card-body">
+                <div class="call-card-title">${esc(cTitle)}</div>
+                <div class="call-card-sub">${esc(cSub)} • ${fmtTime(m.created_at)}</div>
+              </div>
+            </div>
+          </div>`;
+      }
+
       let bodyHTML = "";
       if (m.view_once) {
         if (m.view_once_opened) {
@@ -1657,6 +1698,12 @@
   }
 
   function bindMessageInteractions(box) {
+    box.querySelectorAll(".msg-call-card").forEach((card) => {
+      card.addEventListener("click", (e) => {
+        e.stopPropagation();
+        window.DMGram?.startCall?.(card.dataset.callbackMode || "audio");
+      });
+    });
     // Lightbox ac
     box.querySelectorAll("[data-open-lb]").forEach((el) => {
       el.addEventListener("click", (e) => {

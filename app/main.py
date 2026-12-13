@@ -1584,6 +1584,65 @@ async def get_sticker_file(filename: str):
 
 
 
+def _fmt_call_duration(sec: int) -> str:
+    sec = max(0, int(sec or 0))
+    if sec < 60:
+        return f"{sec} sn"
+    m, s = divmod(sec, 60)
+    if m < 60:
+        return f"{m} dk" if (s == 0 or m >= 10) else f"{m} dk {s} sn"
+    h, m = divmod(m, 60)
+    return f"{h} sa {m} dk" if m else f"{h} sa"
+
+
+async def _log_call_message(caller_id: int, callee_id: int, mode: str, status: str, duration_sec: int = 0):
+    mode = "video" if mode == "video" else "audio"
+    dur = max(0, int(duration_sec or 0))
+    icon = "📹" if mode == "video" else "📞"
+    label = "Goruntulu arama" if mode == "video" else "Sesli arama"
+    if status == "completed":
+        summary = f"{icon} {label} • {_fmt_call_duration(dur)}"
+        is_read = 1
+    elif status == "rejected":
+        summary = f"{icon} {label} • Reddedildi"
+        is_read = 0
+    else:
+        summary = f"{icon} Cevapsiz {'goruntulu' if mode == 'video' else 'sesli'} arama"
+        is_read = 0
+    ctx_text = f"{mode}|{status}|{dur}"
+    now = int(time.time())
+    with db_ctx() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO messages (sender_id, receiver_id, text, context_type, context_text, is_read, created_at)
+            VALUES (?, ?, ?, 'call', ?, ?, ?)
+            """,
+            (caller_id, callee_id, summary, ctx_text, is_read, now),
+        )
+        row = conn.execute("SELECT * FROM messages WHERE id = ?", (cur.lastrowid,)).fetchone()
+        msg = _serialize_message(conn, row)
+    ev = {"type": "new_message", "message": msg}
+    await manager.send_to_user(caller_id, ev)
+    await manager.send_to_user(callee_id, ev)
+
+
+async def _finalize_user_calls_on_disconnect(user_id: int):
+    if manager.is_online(user_id):
+        return
+    for pair in list(manager.active_calls.keys()):
+        if user_id in pair:
+            info = manager.active_calls.pop(pair, None)
+            if not info:
+                continue
+            other = info["callee_id"] if info["caller_id"] == user_id else info["caller_id"]
+            await manager.send_to_user(other, {"type": "call_hangup", "from_user_id": user_id})
+            if info.get("answered_at"):
+                dur = max(1, int(time.time() - info["answered_at"]))
+                await _log_call_message(info["caller_id"], info["callee_id"], info["mode"], "completed", dur)
+            else:
+                await _log_call_message(info["caller_id"], info["callee_id"], info["mode"], "missed", 0)
+
+
 # ---------- WebRTC Arama Yapilandirmasi ----------
 @app.get("/api/rtc/config")
 async def get_rtc_config(user=Depends(_get_token_user)):
@@ -1676,9 +1735,42 @@ async def websocket_endpoint(ws: WebSocket, token: str = Query(...)):
                 to_uid = int(data.get("to_user_id") or 0)
                 if not to_uid or to_uid == user_id:
                     continue
-                if ev_type == "call_offer" and not manager.is_online(to_uid):
-                    await manager.send_to_user(user_id, {"type": "call_offline", "to_user_id": to_uid})
-                    continue
+                pair = tuple(sorted((user_id, to_uid)))
+                mode = "video" if data.get("mode") == "video" else "audio"
+
+                if ev_type == "call_offer":
+                    if not manager.is_online(to_uid):
+                        await manager.send_to_user(user_id, {"type": "call_offline", "to_user_id": to_uid})
+                        await _log_call_message(user_id, to_uid, mode, "missed", 0)
+                        continue
+                    manager.active_calls[pair] = {
+                        "caller_id": user_id,
+                        "callee_id": to_uid,
+                        "mode": mode,
+                        "answered_at": None,
+                        "created_at": time.time(),
+                    }
+                elif ev_type == "call_answer":
+                    info = manager.active_calls.get(pair)
+                    if info and not info.get("answered_at"):
+                        info["answered_at"] = time.time()
+                elif ev_type == "call_reject":
+                    info = manager.active_calls.pop(pair, None)
+                    if info:
+                        await _log_call_message(info["caller_id"], info["callee_id"], info["mode"], "rejected", 0)
+                elif ev_type == "call_busy":
+                    info = manager.active_calls.pop(pair, None)
+                    if info:
+                        await _log_call_message(info["caller_id"], info["callee_id"], info["mode"], "missed", 0)
+                elif ev_type == "call_hangup":
+                    info = manager.active_calls.pop(pair, None)
+                    if info:
+                        if info.get("answered_at"):
+                            dur = max(1, int(time.time() - info["answered_at"]))
+                            await _log_call_message(info["caller_id"], info["callee_id"], info["mode"], "completed", dur)
+                        else:
+                            await _log_call_message(info["caller_id"], info["callee_id"], info["mode"], "missed", 0)
+
                 fwd = dict(data)
                 fwd["from_user_id"] = user_id
                 if ev_type == "call_offer":
@@ -1697,5 +1789,7 @@ async def websocket_endpoint(ws: WebSocket, token: str = Query(...)):
                 await ws.send_json({"type": "pong"})
     except WebSocketDisconnect:
         await manager.disconnect(user_id, ws)
+        await _finalize_user_calls_on_disconnect(user_id)
     except Exception:
         await manager.disconnect(user_id, ws)
+        await _finalize_user_calls_on_disconnect(user_id)

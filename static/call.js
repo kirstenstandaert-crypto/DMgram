@@ -17,6 +17,8 @@
     camOff: false,
     remoteCamOff: false,
     facingMode: "user",
+    swapped: false, // false: karsi buyuk / ben kucuk; true: ben buyuk / karsi kucuk
+    flipping: false,
     timerInterval: null,
     elapsedSec: 0,
     timeoutId: null,
@@ -27,7 +29,7 @@
     ],
   };
 
-  // ---------- SOHBET BUTONLARI (SADECE DM'DE GORUNUR) ----------
+  // ---------- SOHBET BUTONU (JAM YANINDA TEK ARAMA BUTONU) ----------
   G.onChatChanged = (chat) => {
     const isDM = Boolean(chat && chat.kind === "dm");
     $("btn-call-menu")?.classList.toggle("hidden", !isDM);
@@ -38,7 +40,7 @@
     $("modal-call-picker")?.classList.remove("hidden");
   });
 
-  // ---------- ZIL VE CALDIRMA TONU (WEB AUDIO API) ----------
+  // ---------- ZIL VE CALDIRMA TONU ----------
   function stopTone() {
     clearInterval(call.toneInterval);
     call.toneInterval = null;
@@ -80,7 +82,7 @@
     } catch {}
   }
 
-  // ---------- UI GUNCELLEME ----------
+  // ---------- UI & PIP SWAP YERLESIMI ----------
   function setStatus(txt) {
     if ($("call-status-text")) $("call-status-text").textContent = txt;
   }
@@ -107,16 +109,49 @@
     $("wrap-call-cam").classList.toggle("hidden", !isVideo);
     $("wrap-call-flip").classList.toggle("hidden", !isVideo);
 
-    const showRemoteVideo = isVideo && call.phase === "active" && !call.remoteCamOff;
-    $("call-remote-video").classList.toggle("hidden", !showRemoteVideo);
-    $("call-avatar-stage").classList.toggle("hidden", showRemoteVideo);
-    $("call-local-video").classList.toggle("hidden", !(isVideo && call.localStream && !call.camOff));
+    const localVid = $("call-local-video");
+    const remoteVid = $("call-remote-video");
+    const hasLocal = isVideo && Boolean(call.localStream) && !call.camOff;
+    const hasRemote = isVideo && call.phase === "active" && !call.remoteCamOff;
 
+    localVid.className = "hidden";
+    remoteVid.className = "hidden";
+
+    let mainHasVideo = false;
+    if (isVideo) {
+      if (hasRemote && hasLocal) {
+        // Iki tarafin da kamerasi acik -> WhatsApp gibi tiklayinca yer degistirir
+        localVid.className = (call.swapped ? "call-main-video" : "call-pip-video") + (call.facingMode === "user" ? " call-mirror" : "");
+        remoteVid.className = call.swapped ? "call-pip-video" : "call-main-video";
+        mainHasVideo = true;
+      } else if (hasRemote) {
+        remoteVid.className = "call-main-video";
+        mainHasVideo = true;
+      } else if (hasLocal) {
+        // Ararken veya karsi kamera kapaliyken kendi goruntun tam ekran gorunur
+        localVid.className = "call-main-video" + (call.facingMode === "user" ? " call-mirror" : "");
+        mainHasVideo = true;
+      }
+    }
+
+    $("call-avatar-stage").classList.toggle("hidden", mainHasVideo);
     $("btn-call-mute").classList.toggle("off", call.muted);
     $("lbl-call-mute").textContent = call.muted ? "Mik Kapali" : "Sessiz";
     $("btn-call-cam").classList.toggle("off", call.camOff);
     $("lbl-call-cam").textContent = call.camOff ? "Kam Kapali" : "Kamera";
   }
+
+  // Kucuk pencereye (PiP) basinca kendi goruntunu buyut / geri kucult
+  function handleVideoTap(isLocalEl) {
+    if (call.mode !== "video" || call.phase !== "active" || call.camOff || call.remoteCamOff) return;
+    const clickedIsPip = (isLocalEl && !call.swapped) || (!isLocalEl && call.swapped);
+    if (clickedIsPip) {
+      call.swapped = !call.swapped;
+      syncOverlayUI();
+    }
+  }
+  on("call-local-video", "click", () => handleVideoTap(true));
+  on("call-remote-video", "click", () => handleVideoTap(false));
 
   function startCallTimer() {
     clearInterval(call.timerInterval);
@@ -128,7 +163,7 @@
     }, 1000);
   }
 
-  // ---------- WEBRTC YARDIMCILARI ----------
+  // ---------- WEBRTC & GENIS ACI KAMERA ----------
   async function loadIceServers() {
     try {
       const cfg = await api("/api/rtc/config");
@@ -142,13 +177,15 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error("Kamera ve mikrofon icin siteyi HTTPS uzerinden acmalisin.");
     }
-    const constraints = mode === "video"
-      ? {
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          video: { facingMode: call.facingMode, width: { ideal: 720 }, height: { ideal: 1280 } },
-        }
-      : { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false };
-    return await navigator.mediaDevices.getUserMedia(constraints);
+    const audioCfg = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    if (mode !== "video") {
+      return await navigator.mediaDevices.getUserMedia({ audio: audioCfg, video: false });
+    }
+    // Zorunlu portre kirpmasi olmadan kameranin dogal genis acisini alir
+    return await navigator.mediaDevices.getUserMedia({
+      audio: audioCfg,
+      video: { facingMode: call.facingMode },
+    });
   }
 
   function createPeerConnection(targetUid) {
@@ -185,6 +222,7 @@
         clearTimeout(call.timeoutId);
         if (call.phase !== "active") {
           call.phase = "active";
+          call.swapped = false;
           startCallTimer();
           syncOverlayUI();
         }
@@ -235,6 +273,8 @@
     call.camOff = false;
     call.remoteCamOff = false;
     call.facingMode = "user";
+    call.swapped = false;
+    call.flipping = false;
     syncOverlayUI();
   }
 
@@ -253,7 +293,7 @@
     }
   }
 
-  // ---------- ARAMA BASLAT (GIDEN) ----------
+  // ---------- ARAMA BASLAT & YANITLA ----------
   async function startOutgoingCall(mode) {
     if (call.phase !== "idle") return;
     if (!state.activeChat || state.activeChat.kind !== "dm") return;
@@ -265,6 +305,7 @@
     call.muted = false;
     call.camOff = false;
     call.remoteCamOff = false;
+    call.swapped = false;
     call.pendingIce = [];
     setStatus("Araniyor...");
     syncOverlayUI();
@@ -300,12 +341,14 @@
     }
   }
 
-  // ---------- GELEN ARAMAYI YANITLA ----------
+  G.startCall = (mode) => startOutgoingCall(mode === "video" ? "video" : "audio");
+
   async function acceptIncomingCall() {
     if (call.phase !== "incoming" || !call.pendingOffer || !call.peer) return;
     stopTone();
     stopAudio();
     call.phase = "connecting";
+    call.swapped = false;
     setStatus("Baglaniyor...");
     syncOverlayUI();
 
@@ -326,11 +369,7 @@
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
 
-      sendWS({
-        type: "call_answer",
-        to_user_id: call.peer.id,
-        sdp: pc.localDescription,
-      });
+      sendWS({ type: "call_answer", to_user_id: call.peer.id, sdp: pc.localDescription });
     } catch (err) {
       alert(err.message || "Arama kabul edilemedi");
       endCall(true);
@@ -352,14 +391,13 @@
       call.pendingIce = [];
       call.remoteDescSet = false;
       call.remoteCamOff = false;
+      call.swapped = false;
       setStatus(call.mode === "video" ? "Gelen goruntulu arama..." : "Gelen sesli arama...");
       syncOverlayUI();
       sendWS({ type: "call_ringing", to_user_id: msg.from_user_id });
       startTone("incoming");
     } else if (t === "call_ringing") {
-      if (call.phase === "outgoing" && call.peer?.id === msg.from_user_id) {
-        setStatus("Caliyor...");
-      }
+      if (call.phase === "outgoing" && call.peer?.id === msg.from_user_id) setStatus("Caliyor...");
     } else if (t === "call_answer") {
       if (call.pc && call.peer?.id === msg.from_user_id) {
         stopTone();
@@ -397,7 +435,7 @@
     }
   };
 
-  // ---------- KONTROL BUTONLARI ----------
+  // ---------- KONTROL BUTONLARI & ANDROID UYUMLU KAMERA CEVIRME ----------
   on("btn-call-voice", "click", () => { G.closeModalEl($("modal-call-picker")); startOutgoingCall("audio"); });
   on("btn-call-video", "click", () => { G.closeModalEl($("modal-call-picker")); startOutgoingCall("video"); });
   on("btn-call-accept", "click", acceptIncomingCall);
@@ -423,31 +461,79 @@
   });
 
   on("btn-call-flip", "click", async () => {
-    if (!call.localStream || !call.pc || call.mode !== "video") return;
-    const nextFacing = call.facingMode === "user" ? "environment" : "user";
+    if (!call.localStream || call.mode !== "video" || call.flipping) return;
+    call.flipping = true;
+    const prevFacing = call.facingMode;
+    const nextFacing = prevFacing === "user" ? "environment" : "user";
+    const oldVideoTracks = call.localStream.getVideoTracks();
+    const oldDeviceId = oldVideoTracks[0]?.getSettings?.()?.deviceId || "";
+
     try {
-      const newStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { exact: nextFacing } },
-        audio: false,
-      }).catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: nextFacing }, audio: false }));
-      const newTrack = newStream.getVideoTracks()[0];
-      if (!newTrack) return;
-
-      const sender = call.pc.getSenders().find((s) => s.track && s.track.kind === "video");
-      if (sender) await sender.replaceTrack(newTrack);
-
-      call.localStream.getVideoTracks().forEach((oldTr) => {
-        call.localStream.removeTrack(oldTr);
-        oldTr.stop();
+      // Android cihazlarda ikinci kamerayi acmadan once mevcut kamerayi kapatmak zorunludur
+      oldVideoTracks.forEach((tr) => {
+        call.localStream.removeTrack(tr);
+        tr.stop();
       });
+
+      let newStream = null;
+      try {
+        newStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { exact: nextFacing } },
+          audio: false,
+        });
+      } catch {
+        // Bazi cihazlarda exact facingMode yerine deviceId ile gecis gerekir
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cams = devices.filter((d) => d.kind === "videoinput");
+        const other = cams.find((d) => d.deviceId && d.deviceId !== oldDeviceId);
+        if (other) {
+          newStream = await navigator.mediaDevices.getUserMedia({
+            video: { deviceId: { exact: other.deviceId } },
+            audio: false,
+          });
+        } else {
+          newStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: nextFacing },
+            audio: false,
+          });
+        }
+      }
+
+      const newTrack = newStream?.getVideoTracks?.()[0];
+      if (!newTrack) throw new Error("Kamera acilamadi");
+
+      newTrack.enabled = !call.camOff;
       call.localStream.addTrack(newTrack);
       call.facingMode = nextFacing;
-      newTrack.enabled = !call.camOff;
+
+      if (call.pc) {
+        const sender = call.pc.getSenders().find((s) => s.track?.kind === "video" || s.track === null);
+        if (sender) await sender.replaceTrack(newTrack);
+      }
 
       const localVid = $("call-local-video");
+      localVid.srcObject = null;
       localVid.srcObject = call.localStream;
-      localVid.style.transform = nextFacing === "user" ? "scaleX(-1)" : "none";
-    } catch {}
+      localVid.play().catch(() => {});
+      syncOverlayUI();
+    } catch (err) {
+      // Gecis basarisiz olursa eski kamerayi geri ac
+      try {
+        const fallback = await navigator.mediaDevices.getUserMedia({ video: { facingMode: prevFacing }, audio: false });
+        const fbTrack = fallback.getVideoTracks()[0];
+        if (fbTrack) {
+          fbTrack.enabled = !call.camOff;
+          call.localStream.addTrack(fbTrack);
+          const sender = call.pc?.getSenders().find((s) => s.track?.kind === "video" || s.track === null);
+          if (sender) await sender.replaceTrack(fbTrack);
+          $("call-local-video").srcObject = call.localStream;
+          $("call-local-video").play().catch(() => {});
+        }
+      } catch {}
+      alert("Kamera cevirilemedi: " + (err?.message || "Cihaz ikinci kameraya izin vermedi"));
+    } finally {
+      call.flipping = false;
+    }
   });
 
   window.addEventListener("beforeunload", () => {

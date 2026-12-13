@@ -597,3 +597,45 @@ button:active { transform: scale(0.97); }
   border: 2px solid var(--border); background: transparent; cursor: pointer;
 }
 .sb-card { background: var(--card); border: 1px solid var(--border); border-radius: 13px; padding: 12px; }
+
+
+/* ARAMA VIDEO YER DEGISTIRME (PIP SWAP) & YAKINLASTIRMA DUZELTMESI */
+.call-content { pointer-events: none; }
+.call-top, .call-actions { pointer-events: auto; }
+.call-main-video {
+  position: absolute !important; inset: 0 !important;
+  width: 100% !important; height: 100% !important;
+  object-fit: contain !important; background: #000 !important;
+  z-index: 1 !important; border-radius: 0 !important; border: none !important;
+  box-shadow: none !important; cursor: default; transform: none;
+}
+.call-pip-video {
+  position: absolute !important; inset: auto !important;
+  right: 14px !important; top: calc(16px + env(safe-area-inset-top, 0px)) !important;
+  width: 108px !important; height: 152px !important;
+  object-fit: cover !important; background: #111 !important;
+  z-index: 10 !important; border-radius: 16px !important;
+  border: 2px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65) !important;
+  cursor: pointer; pointer-events: auto !important; transform: none;
+}
+.call-mirror { transform: scaleX(-1) !important; }
+
+/* DM ICI WHATSAPP TARZI ARAMA KAYDI KARTI */
+.msg-call-card {
+  display: flex; align-items: center; gap: 11px; min-width: 215px; max-width: 270px;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 16px; padding: 10px 13px; cursor: pointer;
+}
+.msg-row.me .msg-call-card { background: #141C2B; border-color: rgba(55, 151, 240, 0.32); }
+.msg-call-card.missed { border-color: rgba(239, 68, 68, 0.35); }
+.call-card-ico {
+  width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;
+  background: rgba(34, 197, 94, 0.16); color: #22C55E;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.call-card-ico.missed { background: rgba(239, 68, 68, 0.16); color: var(--danger); }
+.call-card-ico svg { width: 19px; height: 19px; }
+.call-card-body { min-width: 0; }
+.call-card-title { font-size: 13.5px; font-weight: 600; color: var(--text); line-height: 1.25; }
+.call-card-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }

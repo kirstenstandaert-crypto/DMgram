@@ -9,6 +9,7 @@ class ConnectionManager:
         self.active: Dict[int, Set[WebSocket]] = {}
         self.listening: Dict[int, Optional[dict]] = {}
         self.jam_rooms: Dict[str, dict] = {}
+        self.active_calls: Dict[tuple, dict] = {}
 
     async def connect(self, user_id: int, ws: WebSocket):
         await ws.accept()
