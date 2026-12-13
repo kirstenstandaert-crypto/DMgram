@@ -221,10 +221,11 @@
     renderGallerySlide();
   });
 
-  on("ag-add-input", "change", async (e) => {
+  async function handleGalleryUpload(e) {
     const f = e.target.files[0];
     e.target.value = "";
     if (!f) return;
+    $("ag-counter").textContent = "Yukleniyor...";
     const fd = new FormData();
     fd.append("file", f);
     try {
@@ -237,7 +238,10 @@
       $("pp-avatar").innerHTML = avatarHTML(user);
       renderGallerySlide();
     } catch (err) {
+      renderGallerySlide();
       alert("Yuklenemedi: " + err.message);
     }
-  });
+  }
+  on("ag-add-input", "change", handleGalleryUpload);
+  on("ag-add-video-input", "change", handleGalleryUpload);
 })();

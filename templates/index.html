@@ -209,13 +209,18 @@
           <div id="pp-avatar-ring" class="pp-avatar-ring">
             <div id="pp-avatar" class="avatar xl"></div>
           </div>
-          <div class="row gap-sm mt-sm">
+          <div id="pp-avatar-actions" class="row gap-sm mt-sm">
             <label id="pp-avatar-upload-wrap" class="btn-ghost xs hidden">
-              + Foto / Video Ekle
-              <input id="pp-avatar-input" type="file" accept="image/*,video/*" hidden />
+              + Foto Ekle
+              <input id="pp-avatar-input" type="file" accept="image/*" hidden />
+            </label>
+            <label id="pp-avatar-video-wrap" class="btn-ghost xs hidden">
+              + Video Ekle
+              <input id="pp-avatar-video-input" type="file" accept="video/*" hidden />
             </label>
             <button id="btn-pp-avatars" class="btn-ghost xs hidden" type="button">Profil Galerisi</button>
           </div>
+          <div id="pp-avatar-status" class="muted xs"></div>
           <div id="pp-display-name" class="pp-name"></div>
           <div id="pp-handle" class="muted xs"></div>
           <p id="pp-bio" class="pp-bio"></p>
@@ -1156,10 +1161,14 @@
         <div id="ag-empty" class="muted xs hidden">Henuz profil medyasi eklenmemis.</div>
         <button id="ag-next" class="ag-nav right hidden" type="button">›</button>
       </div>
-      <div id="ag-owner-bar" class="pv-footer row gap hidden">
+      <div id="ag-owner-bar" class="pv-footer row gap-sm hidden">
         <label class="btn-secondary sm flex1 center" style="justify-content:center;cursor:pointer;">
-          + Foto / Video Ekle
-          <input id="ag-add-input" type="file" accept="image/*,video/*" hidden />
+          + Foto
+          <input id="ag-add-input" type="file" accept="image/*" hidden />
+        </label>
+        <label class="btn-secondary sm flex1 center" style="justify-content:center;cursor:pointer;">
+          + Video
+          <input id="ag-add-video-input" type="file" accept="video/*" hidden />
         </label>
         <button id="ag-set-primary" class="btn-primary sm hidden" type="button">Ana Yap</button>
         <button id="ag-delete" class="btn-danger sm hidden" type="button">Sil</button>

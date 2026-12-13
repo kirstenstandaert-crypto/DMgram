@@ -922,6 +922,7 @@
     $("pp-avatar").innerHTML = avatarHTML(user);
     $("pp-avatar-ring").classList.toggle("has-story", Boolean(user.has_active_story));
     $("pp-avatar-upload-wrap").classList.toggle("hidden", !isMe);
+    $("pp-avatar-video-wrap")?.classList.toggle("hidden", !isMe);
     $("pp-display-name").textContent = user.display_name;
     $("pp-handle").textContent = "@" + user.username + (user.online ? " • Cevrimici" : "");
     $("pp-bio").textContent = user.bio || (isMe ? "Biyografi eklemek icin profili duzenle" : "Biyografi yok");
@@ -1005,10 +1006,12 @@
   }
 
   on("btn-back-profile", "click", () => showPanel(state.profileReturnTo === "chat" && state.activeChat ? "chat" : "inbox"));
-  on("pp-avatar-input", "change", async (e) => {
+  async function handleAvatarUpload(e) {
     const f = e.target.files[0];
     e.target.value = "";
     if (!f) return;
+    const st = $("pp-avatar-status");
+    if (st) st.textContent = (f.type || "").startsWith("video/") ? "Profil videosu yukleniyor..." : "Profil fotografi yukleniyor...";
     const fd = new FormData();
     fd.append("file", f);
     try {
@@ -1018,10 +1021,14 @@
       $("pp-avatar").innerHTML = avatarHTML(user);
       window.DMGram?.onProfileOpened?.(user);
       loadNotes();
+      if (st) st.textContent = "";
     } catch (err) {
+      if (st) st.textContent = "";
       alert("Profil medyasi yuklenemedi: " + err.message);
     }
-  });
+  }
+  on("pp-avatar-input", "change", handleAvatarUpload);
+  on("pp-avatar-video-input", "change", handleAvatarUpload);
 
   on("btn-pp-edit", "click", () => {
     $("prof-edit-name").value = state.me.display_name;
