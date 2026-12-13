@@ -1592,33 +1592,119 @@ async def react_group_message(msg_id: int, body: ReactIn, user=Depends(_get_toke
 
 
 
-# ---------- Cikartmalar (Stickers) ----------
+# ---------- Cikartmalar & Paketler (Kullaniciya Ozel) ----------
+class StickerPackIn(BaseModel):
+    name: str
+
+
+class SaveStickerIn(BaseModel):
+    sticker_id: int
+    pack_id: Optional[int] = None
+
+
+def _get_user_sticker_packs(conn, user_id: int) -> list:
+    rows = conn.execute(
+        """
+        SELECT sp.id, sp.name, sp.created_at,
+               (SELECT COUNT(*) FROM user_stickers us WHERE us.pack_id = sp.id AND us.user_id = ?) AS cnt,
+               (SELECT s.filename FROM user_stickers us JOIN stickers s ON s.id = us.sticker_id
+                WHERE us.pack_id = sp.id AND us.user_id = ? ORDER BY us.id DESC LIMIT 1) AS cover_file
+        FROM sticker_packs sp
+        WHERE sp.user_id = ?
+        ORDER BY sp.id DESC
+        """,
+        (user_id, user_id, user_id),
+    ).fetchall()
+    return [
+        {
+            "id": r["id"],
+            "name": r["name"],
+            "count": r["cnt"] or 0,
+            "cover_url": f"/api/media/sticker/{r['cover_file']}" if r["cover_file"] else "",
+            "created_at": r["created_at"],
+        }
+        for r in rows
+    ]
+
+
 @app.get("/api/stickers")
 async def list_stickers(user=Depends(_get_token_user)):
     with db_ctx() as conn:
-        rows = conn.execute("SELECT * FROM stickers ORDER BY id DESC LIMIT 120").fetchall()
+        rows = conn.execute(
+            """
+            SELECT s.id, s.name, s.creator_id, s.filename, us.pack_id, us.created_at
+            FROM user_stickers us
+            JOIN stickers s ON s.id = us.sticker_id
+            WHERE us.user_id = ?
+            ORDER BY us.id DESC LIMIT 200
+            """,
+            (user["id"],),
+        ).fetchall()
+        packs = _get_user_sticker_packs(conn, user["id"])
     return {
         "stickers": [
             {
                 "id": r["id"],
                 "name": r["name"] or "",
                 "creator_id": r["creator_id"],
+                "pack_id": r["pack_id"],
                 "image_url": f"/api/media/sticker/{r['filename']}",
+                "created_at": r["created_at"],
             }
             for r in rows
-        ]
+        ],
+        "packs": packs,
     }
+
+
+@app.get("/api/sticker-packs")
+async def list_sticker_packs(user=Depends(_get_token_user)):
+    with db_ctx() as conn:
+        return {"packs": _get_user_sticker_packs(conn, user["id"])}
+
+
+@app.post("/api/sticker-packs")
+async def create_sticker_pack(body: StickerPackIn, user=Depends(_get_token_user)):
+    pname = (body.name or "").strip()[:32]
+    if len(pname) < 1:
+        raise HTTPException(status_code=400, detail="Paket adi bos olamaz")
+    now = int(time.time())
+    with db_ctx() as conn:
+        cur = conn.execute(
+            "INSERT INTO sticker_packs (user_id, name, created_at) VALUES (?, ?, ?)",
+            (user["id"], pname, now),
+        )
+        pid = cur.lastrowid
+    await manager.send_to_user(user["id"], {"type": "sticker_updated"})
+    return {"pack": {"id": pid, "name": pname, "count": 0, "cover_url": "", "created_at": now}}
+
+
+@app.delete("/api/sticker-packs/{pack_id}")
+async def delete_sticker_pack(pack_id: int, user=Depends(_get_token_user)):
+    with db_ctx() as conn:
+        p = conn.execute("SELECT id FROM sticker_packs WHERE id = ? AND user_id = ?", (pack_id, user["id"])).fetchone()
+        if not p:
+            raise HTTPException(status_code=404, detail="Paket bulunamadi")
+        conn.execute("UPDATE user_stickers SET pack_id = NULL WHERE pack_id = ? AND user_id = ?", (pack_id, user["id"]))
+        conn.execute("DELETE FROM sticker_packs WHERE id = ? AND user_id = ?", (pack_id, user["id"]))
+    await manager.send_to_user(user["id"], {"type": "sticker_updated"})
+    return {"ok": True}
 
 
 @app.post("/api/stickers")
 async def create_sticker(
     file: UploadFile = File(...),
     name: str = Form(default=""),
+    pack_id: str = Form(default=""),
     user=Depends(_get_token_user),
 ):
     raw = await file.read()
     if not raw or len(raw) > 8 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Gorsel 8 MB altinda olmali")
+
+    pid: Optional[int] = None
+    if pack_id and str(pack_id).strip().isdigit():
+        pid = int(str(pack_id).strip())
 
     fname = f"stk_{uuid.uuid4().hex[:12]}.webp"
     dest = STICKERS_DIR / fname
@@ -1639,35 +1725,87 @@ async def create_sticker(
     now = int(time.time())
     clean_name = (name or "").strip()[:30]
     with db_ctx() as conn:
+        if pid is not None:
+            ok_pack = conn.execute(
+                "SELECT 1 FROM sticker_packs WHERE id = ? AND user_id = ?", (pid, user["id"])
+            ).fetchone()
+            if not ok_pack:
+                pid = None
         cur = conn.execute(
-            "INSERT INTO stickers (creator_id, name, filename, created_at) VALUES (?, ?, ?, ?)",
+            "INSERT INTO stickers (creator_id, name, filename, migrated_priv, created_at) VALUES (?, ?, ?, 1, ?)",
             (user["id"], clean_name, fname, now),
         )
         sid = cur.lastrowid
-    await manager.broadcast({"type": "sticker_updated"})
+        conn.execute(
+            "INSERT OR IGNORE INTO user_stickers (user_id, sticker_id, pack_id, created_at) VALUES (?, ?, ?, ?)",
+            (user["id"], sid, pid, now),
+        )
+    await manager.send_to_user(user["id"], {"type": "sticker_updated"})
     return {
         "sticker": {
             "id": sid,
             "name": clean_name,
             "creator_id": user["id"],
+            "pack_id": pid,
             "image_url": f"/api/media/sticker/{fname}",
+            "created_at": now,
         }
     }
+
+
+@app.post("/api/stickers/save")
+async def save_sticker_to_account(body: SaveStickerIn, user=Depends(_get_token_user)):
+    now = int(time.time())
+    with db_ctx() as conn:
+        s = conn.execute("SELECT * FROM stickers WHERE id = ?", (body.sticker_id,)).fetchone()
+        if not s:
+            raise HTTPException(status_code=404, detail="Cikartma bulunamadi")
+        pid = body.pack_id
+        if pid is not None:
+            ok_pack = conn.execute(
+                "SELECT 1 FROM sticker_packs WHERE id = ? AND user_id = ?", (pid, user["id"])
+            ).fetchone()
+            if not ok_pack:
+                raise HTTPException(status_code=404, detail="Secilen paket bulunamadi")
+        conn.execute(
+            """
+            INSERT INTO user_stickers (user_id, sticker_id, pack_id, created_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id, sticker_id) DO UPDATE SET pack_id = excluded.pack_id
+            """,
+            (user["id"], body.sticker_id, pid, now),
+        )
+    await manager.send_to_user(user["id"], {"type": "sticker_updated"})
+    return {"ok": True, "sticker_id": body.sticker_id, "pack_id": pid}
 
 
 @app.delete("/api/stickers/{sticker_id}")
 async def delete_sticker(sticker_id: int, user=Depends(_get_token_user)):
     with db_ctx() as conn:
-        r = conn.execute("SELECT * FROM stickers WHERE id = ?", (sticker_id,)).fetchone()
-        if not r:
-            raise HTTPException(status_code=404, detail="Cikartma bulunamadi")
-        if r["creator_id"] != user["id"] and user["role"] != "admin":
-            raise HTTPException(status_code=403, detail="Sadece olusturan veya admin silebilir")
-        conn.execute("DELETE FROM stickers WHERE id = ?", (sticker_id,))
-    p = STICKERS_DIR / r["filename"]
-    if p.exists():
-        p.unlink(missing_ok=True)
-    await manager.broadcast({"type": "sticker_updated"})
+        owned = conn.execute(
+            "SELECT 1 FROM user_stickers WHERE user_id = ? AND sticker_id = ?",
+            (user["id"], sticker_id),
+        ).fetchone()
+        if not owned:
+            raise HTTPException(status_code=404, detail="Bu cikartma hesabinda kayitli degil")
+        conn.execute(
+            "DELETE FROM user_stickers WHERE user_id = ? AND sticker_id = ?",
+            (user["id"], sticker_id),
+        )
+        # Baska kimse veya sohbet mesaji kullanmiyorsa dosyayi da temizle
+        still_used = (
+            conn.execute("SELECT 1 FROM user_stickers WHERE sticker_id = ? LIMIT 1", (sticker_id,)).fetchone()
+            or conn.execute("SELECT 1 FROM messages WHERE sticker_id = ? LIMIT 1", (sticker_id,)).fetchone()
+            or conn.execute("SELECT 1 FROM group_messages WHERE sticker_id = ? LIMIT 1", (sticker_id,)).fetchone()
+        )
+        if not still_used:
+            r = conn.execute("SELECT filename FROM stickers WHERE id = ?", (sticker_id,)).fetchone()
+            conn.execute("DELETE FROM stickers WHERE id = ?", (sticker_id,))
+            if r:
+                p = STICKERS_DIR / r["filename"]
+                if p.exists():
+                    p.unlink(missing_ok=True)
+    await manager.send_to_user(user["id"], {"type": "sticker_updated"})
     return {"ok": True}
 
 
@@ -1677,66 +1815,6 @@ async def get_sticker_file(filename: str):
     if not p.exists():
         raise HTTPException(status_code=404, detail="Cikartma dosyasi bulunamadi")
     return FileResponse(p, headers={"Cache-Control": "public, max-age=2592000"})
-
-
-
-def _fmt_call_duration(sec: int) -> str:
-    sec = max(0, int(sec or 0))
-    if sec < 60:
-        return f"{sec} sn"
-    m, s = divmod(sec, 60)
-    if m < 60:
-        return f"{m} dk" if (s == 0 or m >= 10) else f"{m} dk {s} sn"
-    h, m = divmod(m, 60)
-    return f"{h} sa {m} dk" if m else f"{h} sa"
-
-
-async def _log_call_message(caller_id: int, callee_id: int, mode: str, status: str, duration_sec: int = 0):
-    mode = "video" if mode == "video" else "audio"
-    dur = max(0, int(duration_sec or 0))
-    icon = "📹" if mode == "video" else "📞"
-    label = "Goruntulu arama" if mode == "video" else "Sesli arama"
-    if status == "completed":
-        summary = f"{icon} {label} • {_fmt_call_duration(dur)}"
-        is_read = 1
-    elif status == "rejected":
-        summary = f"{icon} {label} • Reddedildi"
-        is_read = 0
-    else:
-        summary = f"{icon} Cevapsiz {'goruntulu' if mode == 'video' else 'sesli'} arama"
-        is_read = 0
-    ctx_text = f"{mode}|{status}|{dur}"
-    now = int(time.time())
-    with db_ctx() as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO messages (sender_id, receiver_id, text, context_type, context_text, is_read, created_at)
-            VALUES (?, ?, ?, 'call', ?, ?, ?)
-            """,
-            (caller_id, callee_id, summary, ctx_text, is_read, now),
-        )
-        row = conn.execute("SELECT * FROM messages WHERE id = ?", (cur.lastrowid,)).fetchone()
-        msg = _serialize_message(conn, row)
-    ev = {"type": "new_message", "message": msg}
-    await manager.send_to_user(caller_id, ev)
-    await manager.send_to_user(callee_id, ev)
-
-
-async def _finalize_user_calls_on_disconnect(user_id: int):
-    if manager.is_online(user_id):
-        return
-    for pair in list(manager.active_calls.keys()):
-        if user_id in pair:
-            info = manager.active_calls.pop(pair, None)
-            if not info:
-                continue
-            other = info["callee_id"] if info["caller_id"] == user_id else info["caller_id"]
-            await manager.send_to_user(other, {"type": "call_hangup", "from_user_id": user_id})
-            if info.get("answered_at"):
-                dur = max(1, int(time.time() - info["answered_at"]))
-                await _log_call_message(info["caller_id"], info["callee_id"], info["mode"], "completed", dur)
-            else:
-                await _log_call_message(info["caller_id"], info["callee_id"], info["mode"], "missed", 0)
 
 
 # ---------- WebRTC Arama Yapilandirmasi ----------

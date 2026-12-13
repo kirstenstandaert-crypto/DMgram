@@ -11,7 +11,7 @@ if IS_POSTGRES:
     from psycopg.rows import dict_row
 
 _RETURNING_ID_RE = re.compile(
-    r"^\s*INSERT\s+INTO\s+(users|stories|messages|groups|group_messages|chat_playlist|stickers|posts|user_avatars|bots)\b",
+    r"^\s*INSERT\s+INTO\s+(users|stories|messages|groups|group_messages|chat_playlist|stickers|posts|user_avatars|bots|sticker_packs|user_stickers)\b",
     re.I,
 )
 
@@ -602,6 +602,59 @@ def init_db() -> bool:
                     FOREIGN KEY(owner_id) REFERENCES users(id) ON DELETE CASCADE
                 )"""
             )
+
+        if IS_POSTGRES:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS sticker_packs (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    name TEXT NOT NULL,
+                    created_at BIGINT NOT NULL
+                )"""
+            )
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS user_stickers (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    sticker_id INTEGER NOT NULL REFERENCES stickers(id) ON DELETE CASCADE,
+                    pack_id INTEGER DEFAULT NULL REFERENCES sticker_packs(id) ON DELETE SET NULL,
+                    created_at BIGINT NOT NULL,
+                    UNIQUE(user_id, sticker_id)
+                )"""
+            )
+        else:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS sticker_packs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    name TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+                )"""
+            )
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS user_stickers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    sticker_id INTEGER NOT NULL,
+                    pack_id INTEGER DEFAULT NULL,
+                    created_at INTEGER NOT NULL,
+                    UNIQUE(user_id, sticker_id),
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    FOREIGN KEY(sticker_id) REFERENCES stickers(id) ON DELETE CASCADE,
+                    FOREIGN KEY(pack_id) REFERENCES sticker_packs(id) ON DELETE SET NULL
+                )"""
+            )
+        _ensure_column(conn, "stickers", "migrated_priv", "INTEGER DEFAULT 0")
+        unmig = conn.execute(
+            "SELECT id, creator_id, created_at FROM stickers WHERE migrated_priv = 0 OR migrated_priv IS NULL"
+        ).fetchall()
+        for sr in unmig:
+            conn.execute(
+                "INSERT OR IGNORE INTO user_stickers (user_id, sticker_id, pack_id, created_at) VALUES (?, ?, NULL, ?)",
+                (sr["creator_id"], sr["id"], sr["created_at"]),
+            )
+            conn.execute("UPDATE stickers SET migrated_priv = 1 WHERE id = ?", (sr["id"],))
 
         row = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()
         if row["c"] == 0:

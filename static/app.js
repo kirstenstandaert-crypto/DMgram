@@ -1738,7 +1738,7 @@
             </div>
           </div>`;
       } else if (m.sticker) {
-        bodyHTML = `<div class="msg-sticker"><img src="${esc(m.sticker.image_url)}" alt="${esc(m.sticker.name || "Cikartma")}" loading="lazy" /></div>`;
+        bodyHTML = `<div class="msg-sticker" data-sticker-id="${m.sticker.id}" data-sticker-url="${esc(m.sticker.image_url)}" data-sticker-name="${esc(m.sticker.name || "")}"><img src="${esc(m.sticker.image_url)}" alt="${esc(m.sticker.name || "Cikartma")}" loading="lazy" /></div>`;
       } else if (m.media) {
         if (m.media.media_type === "audio") {
           bodyHTML = `
@@ -1787,6 +1787,17 @@
   }
 
   function bindMessageInteractions(box) {
+    box.querySelectorAll(".msg-sticker").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (!$("modal-msg-actions")?.classList.contains("hidden")) return;
+        window.DMGram?.openStickerSaveSheet?.({
+          id: Number(el.dataset.stickerId),
+          image_url: el.dataset.stickerUrl,
+          name: el.dataset.stickerName || "",
+        });
+      });
+    });
     box.querySelectorAll(".msg-call-card").forEach((card) => {
       card.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -1923,7 +1934,7 @@
       row.addEventListener("pointercancel", () => { clearTimeout(pressTimer); row.style.transform = ""; swiping = false; });
 
       row.addEventListener("click", (e) => {
-        if (e.target.closest("button, a, video, [data-open-lb], .btn-open-once")) return;
+        if (e.target.closest("button, a, video, [data-open-lb], .btn-open-once, .msg-sticker")) return;
         const now = Date.now();
         if (now - lastTap < 280) {
           sendReaction(msgId, "❤️");

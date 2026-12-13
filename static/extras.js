@@ -322,59 +322,164 @@
     }
   });
 
-  // ---------- CIKARTMA CEKMECESI & OLUSTURUCU ----------
-  async function loadStickers() {
+  // ---------- CIKARTMA CEKMECESI, PAKETLER & SOHBETTEN KAYDETME ----------
+  let stickerPacks = [];
+  let selectedPackFilter = "all"; // "all" | "none" | number(pack_id)
+  let inspectSticker = null;
+
+  function fillPackSelect(selEl, selectedVal = "") {
+    if (!selEl) return;
+    let html = `<option value="">Genel (Paketsiz)</option>`;
+    stickerPacks.forEach((p) => {
+      html += `<option value="${p.id}">${esc(p.name)} (${p.count})</option>`;
+    });
+    selEl.innerHTML = html;
+    selEl.value = selectedVal ? String(selectedVal) : "";
+  }
+
+  function renderPackFilterBar() {
+    const bar = $("sticker-pack-bar");
+    if (!bar) return;
+    const ungroupedCount = extra.stickers.filter((s) => !s.pack_id).length;
+    let html = `
+      <button type="button" class="chip ${selectedPackFilter === "all" ? "active" : ""}" data-pfilter="all">Tumu (${extra.stickers.length})</button>
+      <button type="button" class="chip ${selectedPackFilter === "none" ? "active" : ""}" data-pfilter="none">Genel (${ungroupedCount})</button>
+    `;
+    stickerPacks.forEach((p) => {
+      html += `<button type="button" class="chip ${selectedPackFilter === p.id ? "active" : ""}" data-pfilter="${p.id}">${esc(p.name)} (${p.count})</button>`;
+    });
+    bar.innerHTML = html;
+    bar.querySelectorAll("[data-pfilter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const v = btn.dataset.pfilter;
+        selectedPackFilter = (v === "all" || v === "none") ? v : Number(v);
+        renderPackFilterBar();
+        renderStickerGrid();
+      });
+    });
+  }
+
+  function renderStickerGrid() {
     const grid = $("sticker-grid");
     if (!grid) return;
+    const list = extra.stickers.filter((st) => {
+      if (selectedPackFilter === "all") return true;
+      if (selectedPackFilter === "none") return !st.pack_id;
+      return st.pack_id === selectedPackFilter;
+    });
+    if (!list.length) {
+      grid.innerHTML = `<div class="muted xs center" style="grid-column:1/-1;padding:22px 0;">Bu alanda cikartma yok. "+ Olustur"dan yeni yap veya sohbetteki cikartmalara dokunup ekle.</div>`;
+      return;
+    }
+    grid.innerHTML = list.map((st) => `
+      <div class="sticker-cell" data-stk-id="${st.id}">
+        <img src="${esc(st.image_url)}" alt="${esc(st.name)}" loading="lazy" />
+        <button class="stk-del-btn" data-del-id="${st.id}" type="button" title="Cikartmalarimdan Kaldir">✕</button>
+      </div>`).join("");
+
+    grid.querySelectorAll(".sticker-cell").forEach((cell) => {
+      cell.addEventListener("click", async (e) => {
+        if (e.target.closest(".stk-del-btn")) return;
+        if (!state.activeChat) return;
+        const sid = Number(cell.dataset.stkId);
+        closeModalEl($("modal-stickers"));
+        const epUrl = state.activeChat.kind === "group"
+          ? `/api/groups/${state.activeChat.id}/messages`
+          : `/api/messages/${state.activeChat.id}`;
+        try {
+          const res = await api(epUrl, {
+            method: "POST",
+            body: { text: "", sticker_id: sid, reply_to_id: state.replyTo?.id || null },
+          });
+          if (res && res.message && G.appendOrUpdateMessage) G.appendOrUpdateMessage(res.message);
+          state.replyTo = null;
+          $("reply-bar")?.classList.add("hidden");
+        } catch (err) {
+          alert("Cikartma gonderilemedi: " + err.message);
+        }
+      });
+    });
+
+    grid.querySelectorAll(".stk-del-btn").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        if (!confirm("Bu cikartma hesabindan kaldirilsin mi?")) return;
+        await api(`/api/stickers/${btn.dataset.delId}`, { method: "DELETE" });
+        loadStickers();
+      });
+    });
+  }
+
+  function renderPacksManager() {
+    const box = $("stk-packs-list");
+    if (!box) return;
+    if (!stickerPacks.length) {
+      box.innerHTML = `<div class="muted xs center mt-sm">Henuz cikartma paketin yok. Yukaridan ilk paketini olustur.</div>`;
+      return;
+    }
+    box.innerHTML = stickerPacks.map((p) => `
+      <div class="list-row">
+        <div class="row gap flex1 truncate">
+          <div class="stk-pack-thumb">${p.cover_url ? `<img src="${esc(p.cover_url)}" alt="" />` : "★"}</div>
+          <div class="truncate">
+            <div class="bold truncate">${esc(p.name)}</div>
+            <div class="muted xs">${p.count} cikartma</div>
+          </div>
+        </div>
+        <div class="row gap-sm">
+          <button class="btn-secondary sm pk-open-btn" data-pid="${p.id}" type="button">Ac</button>
+          <button class="btn-danger sm pk-del-btn" data-pid="${p.id}" type="button">Sil</button>
+        </div>
+      </div>`).join("");
+
+    box.querySelectorAll(".pk-open-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        selectedPackFilter = Number(b.dataset.pid);
+        switchStickerTab("list");
+      });
+    });
+    box.querySelectorAll(".pk-del-btn").forEach((b) => {
+      b.addEventListener("click", async () => {
+        if (!confirm("Paket silinsin mi? Icindeki cikartmalar Genel listesine tasinir.")) return;
+        const pid = Number(b.dataset.pid);
+        await api(`/api/sticker-packs/${pid}`, { method: "DELETE" });
+        if (selectedPackFilter === pid) selectedPackFilter = "all";
+        loadStickers();
+      });
+    });
+  }
+
+  async function loadStickers() {
     try {
-      const { stickers } = await api("/api/stickers");
-      extra.stickers = stickers || [];
-      if (!extra.stickers.length) {
-        grid.innerHTML = `<div class="muted xs center" style="grid-column:1/-1;padding:18px 0;">Henuz cikartma yok. "Olustur" sekmesinden kendi cikartmani yap.</div>`;
-        return;
+      const data = await api("/api/stickers");
+      extra.stickers = data.stickers || [];
+      stickerPacks = data.packs || [];
+      if (typeof selectedPackFilter === "number" && !stickerPacks.some((p) => p.id === selectedPackFilter)) {
+        selectedPackFilter = "all";
       }
-      grid.innerHTML = extra.stickers.map((st) => {
-        const canDel = state.me && (st.creator_id === state.me.id || state.me.role === "admin");
-        return `
-          <div class="sticker-cell" data-stk-id="${st.id}">
-            <img src="${esc(st.image_url)}" alt="${esc(st.name)}" loading="lazy" />
-            ${canDel ? `<button class="stk-del-btn" data-del-id="${st.id}" type="button" title="Sil">✕</button>` : ""}
-          </div>`;
-      }).join("");
-
-      grid.querySelectorAll(".sticker-cell").forEach((cell) => {
-        cell.addEventListener("click", async (e) => {
-          if (e.target.closest(".stk-del-btn")) return;
-          if (!state.activeChat) return;
-          const sid = Number(cell.dataset.stkId);
-          closeModalEl($("modal-stickers"));
-          const ep = state.activeChat.kind === "group"
-            ? `/api/groups/${state.activeChat.id}/messages`
-            : `/api/messages/${state.activeChat.id}`;
-          try {
-            const res = await api(ep, {
-              method: "POST",
-              body: { text: "", sticker_id: sid, reply_to_id: state.replyTo?.id || null },
-            });
-            if (res && res.message && G.appendOrUpdateMessage) G.appendOrUpdateMessage(res.message);
-            state.replyTo = null;
-            $("reply-bar")?.classList.add("hidden");
-          } catch (err) {
-            alert("Cikartma gonderilemedi: " + err.message);
-          }
-        });
-      });
-
-      grid.querySelectorAll(".stk-del-btn").forEach((btn) => {
-        btn.addEventListener("click", async (e) => {
-          e.stopPropagation();
-          if (!confirm("Bu cikartma silinsin mi?")) return;
-          await api(`/api/stickers/${btn.dataset.delId}`, { method: "DELETE" });
-          loadStickers();
-        });
-      });
+      renderPackFilterBar();
+      renderStickerGrid();
+      renderPacksManager();
+      fillPackSelect($("stk-pack-select"), typeof selectedPackFilter === "number" ? selectedPackFilter : "");
     } catch (e) {
-      grid.innerHTML = `<div class="muted xs center" style="grid-column:1/-1;">${esc(e.message)}</div>`;
+      if ($("sticker-grid")) {
+        $("sticker-grid").innerHTML = `<div class="muted xs center" style="grid-column:1/-1;">${esc(e.message)}</div>`;
+      }
+    }
+  }
+
+  function switchStickerTab(tab) {
+    $("tab-stk-list")?.classList.toggle("active", tab === "list");
+    $("tab-stk-packs")?.classList.toggle("active", tab === "packs");
+    $("tab-stk-create")?.classList.toggle("active", tab === "create");
+    $("pane-stk-list")?.classList.toggle("hidden", tab !== "list");
+    $("pane-stk-packs")?.classList.toggle("hidden", tab !== "packs");
+    $("pane-stk-create")?.classList.toggle("hidden", tab !== "create");
+    if (tab === "create") {
+      fillPackSelect($("stk-pack-select"), typeof selectedPackFilter === "number" ? selectedPackFilter : "");
+      drawStickerPreview();
+    } else {
+      loadStickers();
     }
   }
 
@@ -390,7 +495,6 @@
     ctx.clearRect(0, 0, W, H);
 
     ctx.save();
-    // Sekil kirpma
     ctx.beginPath();
     if (extra.stickerShape === "circle") {
       ctx.arc(W / 2, H / 2, W / 2 - 8, 0, Math.PI * 2);
@@ -426,7 +530,6 @@
       ctx.fillText("Fotograf Sec", W / 2, H / 2 + 10);
     }
 
-    // Opsiyonel alt yazi (klasik beyaz + siyah konturlu cikartma yazisi)
     const caption = ($("stk-caption-input")?.value || "").trim();
     if (caption) {
       ctx.font = "900 54px -apple-system, BlinkMacSystemFont, sans-serif";
@@ -442,28 +545,25 @@
   }
 
   on("btn-chat-stickers", "click", () => {
-    $("tab-stk-list").classList.add("active");
-    $("tab-stk-create").classList.remove("active");
-    $("pane-stk-list").classList.remove("hidden");
-    $("pane-stk-create").classList.add("hidden");
-    $("modal-stickers").classList.remove("hidden");
-    loadStickers();
+    $("modal-stickers")?.classList.remove("hidden");
+    switchStickerTab("list");
   });
+  on("tab-stk-list", "click", () => switchStickerTab("list"));
+  on("tab-stk-packs", "click", () => switchStickerTab("packs"));
+  on("tab-stk-create", "click", () => switchStickerTab("create"));
 
-  on("tab-stk-list", "click", () => {
-    $("tab-stk-list").classList.add("active");
-    $("tab-stk-create").classList.remove("active");
-    $("pane-stk-list").classList.remove("hidden");
-    $("pane-stk-create").classList.add("hidden");
-    loadStickers();
-  });
-
-  on("tab-stk-create", "click", () => {
-    $("tab-stk-create").classList.add("active");
-    $("tab-stk-list").classList.remove("active");
-    $("pane-stk-create").classList.remove("hidden");
-    $("pane-stk-list").classList.add("hidden");
-    drawStickerPreview();
+  on("stk-pack-create-form", "submit", async (e) => {
+    e.preventDefault();
+    const inp = $("stk-pack-name-input");
+    const name = (inp.value || "").trim();
+    if (!name) return;
+    try {
+      await api("/api/sticker-packs", { method: "POST", body: { name } });
+      inp.value = "";
+      loadStickers();
+    } catch (err) {
+      alert(err.message);
+    }
   });
 
   on("stk-file-input", "change", (e) => {
@@ -504,17 +604,19 @@
       });
       if (!blob) throw new Error("Gorsel hazirlanamadi");
       const ext = blob.type === "image/png" ? "png" : "webp";
+      const chosenPack = $("stk-pack-select")?.value || "";
       const fd = new FormData();
       fd.append("file", blob, `sticker.${ext}`);
       fd.append("name", ($("stk-caption-input").value || "").trim());
+      fd.append("pack_id", chosenPack);
       await api("/api/stickers", { method: "POST", body: fd });
 
-      // Formu temizle ve listeye gec
       extra.stickerImg = null;
       $("stk-file-input").value = "";
       $("stk-caption-input").value = "";
       status.textContent = "";
-      $("tab-stk-list").click();
+      selectedPackFilter = chosenPack ? Number(chosenPack) : "all";
+      switchStickerTab("list");
     } catch (err) {
       status.textContent = "Hata: " + err.message;
     } finally {
@@ -522,6 +624,75 @@
     }
   });
 
+  // Sohbetteki cikartmaya tiklayinca kendi cikartmalarina / paketine ekleme sheet'i
+  G.openStickerSaveSheet = async (stk) => {
+    if (!stk || !stk.id) return;
+    inspectSticker = stk;
+    $("ss-img").src = stk.image_url || "";
+    $("ss-name").textContent = stk.name || "";
+    $("ss-new-pack-input").value = "";
+    $("modal-sticker-save")?.classList.remove("hidden");
+
+    await loadStickers();
+    const existing = extra.stickers.find((x) => x.id === stk.id);
+    fillPackSelect($("ss-pack-select"), existing?.pack_id || "");
+
+    const stEl = $("ss-status");
+    if (existing) {
+      const pName = stickerPacks.find((p) => p.id === existing.pack_id)?.name;
+      stEl.textContent = pName ? `Kayitli oldugu paket: ${pName}` : "Genel cikartmalarinda kayitli";
+      stEl.classList.remove("hidden");
+      $("ss-save-btn").textContent = "Paketi Guncelle";
+      $("ss-remove-btn").classList.remove("hidden");
+    } else {
+      stEl.classList.add("hidden");
+      $("ss-save-btn").textContent = "Cikartmalarima Ekle";
+      $("ss-remove-btn").classList.add("hidden");
+    }
+  };
+
+  on("ss-new-pack-btn", "click", async () => {
+    const inp = $("ss-new-pack-input");
+    const name = (inp.value || "").trim();
+    if (!name) return inp.focus();
+    try {
+      const { pack } = await api("/api/sticker-packs", { method: "POST", body: { name } });
+      inp.value = "";
+      await loadStickers();
+      fillPackSelect($("ss-pack-select"), pack.id);
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
+  on("ss-save-btn", "click", async () => {
+    if (!inspectSticker) return;
+    const rawPack = $("ss-pack-select")?.value || "";
+    const packId = rawPack ? Number(rawPack) : null;
+    try {
+      await api("/api/stickers/save", {
+        method: "POST",
+        body: { sticker_id: inspectSticker.id, pack_id: packId },
+      });
+      await loadStickers();
+      closeModalEl($("modal-sticker-save"));
+      if (typeof showToast === "function") showToast("Cikartmalarina kaydedildi");
+    } catch (err) {
+      alert("Kaydedilemedi: " + err.message);
+    }
+  });
+
+  on("ss-remove-btn", "click", async () => {
+    if (!inspectSticker) return;
+    try {
+      await api(`/api/stickers/${inspectSticker.id}`, { method: "DELETE" });
+      await loadStickers();
+      closeModalEl($("modal-sticker-save"));
+      if (typeof showToast === "function") showToast("Cikartmalarindan kaldirildi");
+    } catch (err) {
+      alert(err.message);
+    }
+  });
 
   // ---------- PROFIL SIDEBAR & AYARLAR (VURGU RENGI) ----------
   const DEFAULT_ACCENT = "#3797F0";

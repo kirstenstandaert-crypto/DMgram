@@ -1,4 +1,4 @@
-const CACHE_NAME = "dmgram-shell-v12";
+const CACHE_NAME = "dmgram-shell-v13";
 const SHELL_ASSETS = [
   "/",
   "/static/styles.css",

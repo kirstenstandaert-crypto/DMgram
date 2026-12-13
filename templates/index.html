@@ -828,21 +828,31 @@
     </div>
   </div>
 
-  <!-- SHEET: CIKARTMALAR & CIKARTMA OLUSTUR -->
+  <!-- SHEET: CIKARTMALARIM, PAKETLER & CIKARTMA OLUSTUR -->
   <div id="modal-stickers" class="modal sheet hidden">
     <div class="modal-card">
       <div class="sheet-handle"></div>
       <div class="modal-head">
-        <h3>Cikartmalar</h3>
+        <h3>Cikartmalarim</h3>
         <button class="icon-btn tiny close-modal">✕</button>
       </div>
       <div class="seg-tabs">
-        <button id="tab-stk-list" class="seg-btn active" type="button">Cikartmalar</button>
-        <button id="tab-stk-create" class="seg-btn" type="button">+ Cikartma Olustur</button>
+        <button id="tab-stk-list" class="seg-btn active" type="button">Cikartmalarim</button>
+        <button id="tab-stk-packs" class="seg-btn" type="button">Paketler</button>
+        <button id="tab-stk-create" class="seg-btn" type="button">+ Olustur</button>
       </div>
 
       <div id="pane-stk-list">
-        <div id="sticker-grid" class="sticker-grid"></div>
+        <div id="sticker-pack-bar" class="h-strip stk-pack-bar"></div>
+        <div id="sticker-grid" class="sticker-grid mt-sm"></div>
+      </div>
+
+      <div id="pane-stk-packs" class="hidden">
+        <form id="stk-pack-create-form" class="row gap">
+          <input id="stk-pack-name-input" type="text" maxlength="32" class="no-mb" placeholder="Yeni paket adi (ornek: Komik, Tepkiler)..." />
+          <button type="submit" class="btn-primary sm">Olustur</button>
+        </form>
+        <div id="stk-packs-list" class="simple-list mt-sm"></div>
       </div>
 
       <div id="pane-stk-create" class="hidden">
@@ -859,11 +869,41 @@
           <button type="button" class="chip" data-shape="square">Kare</button>
         </div>
         <input id="stk-caption-input" type="text" maxlength="28" class="mt-sm" placeholder="Ustune kisa yazi (opsiyonel)" />
-        <div id="stk-create-status" class="muted xs"></div>
+        <select id="stk-pack-select" class="no-mb"></select>
+        <div id="stk-create-status" class="muted xs mt-sm"></div>
         <button id="btn-stk-save" class="btn-primary mt-sm" type="button">Cikartmayi Kaydet</button>
       </div>
     </div>
   </div>
+
+  <!-- SHEET: SOHBETTEKI CIKARTMAYI HESABINA / PAKETE EKLE -->
+  <div id="modal-sticker-save" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Cikartma</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <div class="stk-save-preview">
+        <img id="ss-img" alt="Cikartma" />
+        <div id="ss-name" class="bold xs mt-sm"></div>
+        <div id="ss-status" class="accent-txt xs mt-sm hidden"></div>
+      </div>
+      <div class="mt">
+        <div class="muted xs mb-xs">Hangi pakete eklensin?</div>
+        <select id="ss-pack-select"></select>
+        <div class="row gap-sm">
+          <input id="ss-new-pack-input" type="text" maxlength="32" class="no-mb" placeholder="Veya yeni paket adi yaz..." />
+          <button id="ss-new-pack-btn" class="btn-secondary sm" type="button">+ Paket</button>
+        </div>
+      </div>
+      <div class="row gap mt">
+        <button id="ss-remove-btn" class="btn-danger hidden" type="button">Kaldir</button>
+        <button id="ss-save-btn" class="btn-primary flex1" type="button">Cikartmalarima Ekle</button>
+      </div>
+    </div>
+  </div>
+
 
   <!-- TELEGRAM TARZI SESLI / GORUNTULU ARAMA EKRANI -->
   <div id="call-overlay" class="call-overlay hidden">
