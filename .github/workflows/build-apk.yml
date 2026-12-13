@@ -31,8 +31,8 @@ jobs:
           mv /tmp/cmd-extract/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
           rm -rf /tmp/cmdline-tools.zip /tmp/cmd-extract
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          (set +o pipefail; yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true)
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Build Debug APK
         working-directory: android-app
