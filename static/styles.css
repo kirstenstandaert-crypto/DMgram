@@ -705,3 +705,36 @@ button:active { transform: scale(0.97); }
   padding: 9px 16px; font-size: 13px; font-weight: 500;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); pointer-events: none; white-space: nowrap;
 }
+
+
+/* VIDEO AVATAR & BOT ETIKETI */
+.avatar video.avatar-vid { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.bot-tag {
+  font-size: 9.5px; font-weight: 700; padding: 2px 6px; border-radius: 6px;
+  background: rgba(55, 151, 240, 0.18); color: var(--blue); border: 1px solid rgba(55, 151, 240, 0.35);
+  flex-shrink: 0; letter-spacing: 0.3px;
+}
+
+/* PROFIL GALERISI (FOTO + VIDEO) */
+.ag-stage {
+  position: relative; background: #000; min-height: 300px; max-height: 62dvh;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.ag-stage img, .ag-stage video { max-width: 100%; max-height: 62dvh; object-fit: contain; display: block; }
+.ag-nav {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 3;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: rgba(8, 9, 13, 0.72); color: #fff; font-size: 22px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.ag-nav.left { left: 10px; }
+.ag-nav.right { right: 10px; }
+
+/* SIDEBAR COKLU PROFIL / HESAP GECISI */
+.sb-accounts-box { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.sb-accounts-list { display: flex; flex-direction: column; gap: 5px; max-height: 150px; overflow-y: auto; }
+.sb-acc-row {
+  display: flex; align-items: center; gap: 9px; padding: 7px 9px;
+  border-radius: 11px; background: var(--card); border: 1px solid transparent; cursor: pointer;
+}
+.sb-acc-row.active { border-color: var(--blue); background: var(--card-soft); }

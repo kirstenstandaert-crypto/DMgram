@@ -1,10 +1,11 @@
-const CACHE_NAME = "dmgram-shell-v10";
+const CACHE_NAME = "dmgram-shell-v11";
 const SHELL_ASSETS = [
   "/",
   "/static/styles.css",
   "/static/app.js",
   "/static/extras.js",
   "/static/call.js",
+  "/static/bot_profile.js",
   "/static/manifest.json",
   "/static/icon-192.png",
   "/static/icon-512.png"

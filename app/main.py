@@ -1,3 +1,4 @@
+import mimetypes
 import os
 import io
 import asyncio
@@ -18,6 +19,7 @@ from app.database import db_ctx, init_db
 from app.media import complete_chunked_upload, range_file_response, save_chunk
 from app.music import format_track_row, get_cached_track, prepare_track, search_songs
 from app.ws import manager
+from app.bot import bot_router, ensure_botfather, handle_bot_incoming_dm, handle_bot_incoming_group
 
 
 def _dm_chat_key(u1: int, u2: int) -> str:
@@ -78,6 +80,7 @@ async def _cleanup_loop():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    ensure_botfather()
     task = asyncio.create_task(_cleanup_loop())
     try:
         yield
@@ -87,6 +90,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="DMGram", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+app.include_router(bot_router)
 
 
 # ---------- Yardimcilar ----------
@@ -98,6 +102,7 @@ def _serialize_user(row, include_song: bool = True) -> dict:
         "bio": row["bio"] or "",
         "avatar_url": row["avatar_url"] or "",
         "role": row["role"],
+        "is_bot": bool(row["is_bot"]) if ("is_bot" in row.keys() and row["is_bot"]) else False,
         "online": manager.is_online(row["id"]),
         "listening": manager.get_listening(row["id"]),
         "last_seen": row["last_seen"] or 0,
@@ -516,27 +521,116 @@ async def update_profile(body: ProfileUpdateIn, user=Depends(_get_token_user)):
     return {"user": _serialize_user(row)}
 
 
+def _list_user_avatars(conn, user_id: int) -> list:
+    rows = conn.execute(
+        "SELECT * FROM user_avatars WHERE user_id = ? ORDER BY id DESC LIMIT 30",
+        (user_id,),
+    ).fetchall()
+    u = conn.execute("SELECT avatar_url FROM users WHERE id = ?", (user_id,)).fetchone()
+    curr_url = (u["avatar_url"] or "") if u else ""
+    items = []
+    for r in rows:
+        url = f"/api/media/avatar/{r['filename']}"
+        items.append(
+            {
+                "id": r["id"],
+                "url": url,
+                "media_type": r["media_type"],
+                "mime_type": r["mime_type"],
+                "is_primary": url == curr_url,
+                "created_at": r["created_at"],
+            }
+        )
+    if curr_url and not any(x["url"] == curr_url for x in items):
+        is_vid = curr_url.lower().endswith((".mp4", ".webm", ".mov", ".m4v"))
+        items.insert(0, {"id": 0, "url": curr_url, "media_type": "video" if is_vid else "image", "mime_type": "", "is_primary": True, "created_at": 0})
+    return items
+
+
+@app.get("/api/users/{user_id}/avatars")
+async def get_user_avatars(user_id: int, user=Depends(_get_token_user)):
+    with db_ctx() as conn:
+        return {"avatars": _list_user_avatars(conn, user_id)}
+
+
 @app.post("/api/profile/avatar")
 async def upload_avatar(file: UploadFile = File(...), user=Depends(_get_token_user)):
-    if not (file.content_type or "").startswith("image/"):
-        raise HTTPException(status_code=400, detail="Sadece gorsel yuklenebilir")
-    ext = Path(file.filename or "avatar.jpg").suffix.lower() or ".jpg"
+    ctype = (file.content_type or "").split(";")[0].strip().lower()
+    raw_ext = Path(file.filename or "").suffix.lower()
+    is_vid = ctype.startswith("video/") or raw_ext in (".mp4", ".webm", ".mov", ".m4v")
+    is_img = ctype.startswith("image/") or raw_ext in (".jpg", ".jpeg", ".png", ".webp", ".gif")
+    if not is_vid and not is_img:
+        raise HTTPException(status_code=400, detail="Sadece fotograf veya video yuklenebilir")
+
+    raw = await file.read()
+    max_mb = 25 if is_vid else 10
+    if not raw or len(raw) > max_mb * 1024 * 1024:
+        raise HTTPException(status_code=400, detail=f"Dosya boyutu {max_mb} MB altinda olmali")
+
+    ext = raw_ext or (".mp4" if is_vid else ".jpg")
+    mime = ctype or ("video/mp4" if is_vid else "image/jpeg")
+    mtype = "video" if is_vid else "image"
     fname = f"u{user['id']}_{uuid.uuid4().hex[:8]}{ext}"
     dest = AVATARS_DIR / fname
-    dest.write_bytes(await file.read())
+    dest.write_bytes(raw)
+
     url = f"/api/media/avatar/{fname}"
+    now = int(time.time())
     with db_ctx() as conn:
+        conn.execute(
+            "INSERT INTO user_avatars (user_id, filename, media_type, mime_type, created_at) VALUES (?, ?, ?, ?, ?)",
+            (user["id"], fname, mtype, mime, now),
+        )
         conn.execute("UPDATE users SET avatar_url = ? WHERE id = ?", (url, user["id"]))
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
-    return {"user": _serialize_user(row)}
+        avatars = _list_user_avatars(conn, user["id"])
+    return {"user": _serialize_user(row), "avatars": avatars}
+
+
+@app.post("/api/profile/avatars/{avatar_id}/primary")
+async def set_primary_avatar(avatar_id: int, user=Depends(_get_token_user)):
+    with db_ctx() as conn:
+        r = conn.execute("SELECT * FROM user_avatars WHERE id = ? AND user_id = ?", (avatar_id, user["id"])).fetchone()
+        if not r:
+            raise HTTPException(status_code=404, detail="Profil medyasi bulunamadi")
+        url = f"/api/media/avatar/{r['filename']}"
+        conn.execute("UPDATE users SET avatar_url = ? WHERE id = ?", (url, user["id"]))
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        avatars = _list_user_avatars(conn, user["id"])
+    return {"user": _serialize_user(row), "avatars": avatars}
+
+
+@app.delete("/api/profile/avatars/{avatar_id}")
+async def delete_profile_avatar(avatar_id: int, user=Depends(_get_token_user)):
+    with db_ctx() as conn:
+        r = conn.execute("SELECT * FROM user_avatars WHERE id = ? AND user_id = ?", (avatar_id, user["id"])).fetchone()
+        if not r:
+            raise HTTPException(status_code=404, detail="Profil medyasi bulunamadi")
+        del_url = f"/api/media/avatar/{r['filename']}"
+        conn.execute("DELETE FROM user_avatars WHERE id = ?", (avatar_id,))
+        u = conn.execute("SELECT avatar_url FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if u and u["avatar_url"] == del_url:
+            nxt = conn.execute(
+                "SELECT filename FROM user_avatars WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+                (user["id"],),
+            ).fetchone()
+            new_url = f"/api/media/avatar/{nxt['filename']}" if nxt else ""
+            conn.execute("UPDATE users SET avatar_url = ? WHERE id = ?", (new_url, user["id"]))
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        avatars = _list_user_avatars(conn, user["id"])
+    p = AVATARS_DIR / r["filename"]
+    if p.exists():
+        p.unlink(missing_ok=True)
+    return {"user": _serialize_user(row), "avatars": avatars}
 
 
 @app.get("/api/media/avatar/{filename}")
-async def get_avatar(filename: str):
+async def get_avatar(filename: str, request: Request):
     p = AVATARS_DIR / Path(filename).name
     if not p.exists():
         raise HTTPException(status_code=404, detail="Avatar bulunamadi")
-    return FileResponse(p)
+    mime = mimetypes.guess_type(str(p))[0] or ("video/mp4" if p.suffix.lower() in (".mp4", ".mov", ".m4v") else "application/octet-stream")
+    return range_file_response(p, mime, request)
 
 
 # ---------- Muzik ----------
@@ -1168,6 +1262,7 @@ async def send_message(peer_id: int, body: SendMessageIn, user=Depends(_get_toke
     event = {"type": "new_message", "message": msg}
     await manager.send_to_user(peer_id, event)
     await manager.send_to_user(user["id"], event)
+    asyncio.create_task(handle_bot_incoming_dm(peer_id, user, msg))
     return {"message": msg}
 
 
@@ -1405,6 +1500,7 @@ async def send_group_message(group_id: int, body: SendMessageIn, user=Depends(_g
     ev = {"type": "new_group_message", "message": msg}
     for uid in mids:
         await manager.send_to_user(uid, ev)
+    asyncio.create_task(handle_bot_incoming_group(group_id, user, msg))
     return {"message": msg}
 
 

@@ -11,7 +11,7 @@ if IS_POSTGRES:
     from psycopg.rows import dict_row
 
 _RETURNING_ID_RE = re.compile(
-    r"^\s*INSERT\s+INTO\s+(users|stories|messages|groups|group_messages|chat_playlist|stickers|posts)\b",
+    r"^\s*INSERT\s+INTO\s+(users|stories|messages|groups|group_messages|chat_playlist|stickers|posts|user_avatars|bots)\b",
     re.I,
 )
 
@@ -555,6 +555,53 @@ def init_db() -> bool:
         _ensure_column(conn, "posts", "song_id", "TEXT DEFAULT NULL")
         _ensure_column(conn, "posts", "song_start", "INTEGER DEFAULT 0")
         _ensure_column(conn, "posts", "show_lyrics", "INTEGER DEFAULT 0")
+
+        _ensure_column(conn, "users", "is_bot", "INTEGER DEFAULT 0")
+        if IS_POSTGRES:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS user_avatars (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    filename TEXT NOT NULL,
+                    media_type TEXT NOT NULL DEFAULT 'image',
+                    mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+                    created_at BIGINT NOT NULL
+                )"""
+            )
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS bots (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    token TEXT UNIQUE NOT NULL,
+                    webhook_url TEXT DEFAULT '',
+                    created_at BIGINT NOT NULL
+                )"""
+            )
+        else:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS user_avatars (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    filename TEXT NOT NULL,
+                    media_type TEXT NOT NULL DEFAULT 'image',
+                    mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+                    created_at INTEGER NOT NULL,
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+                )"""
+            )
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS bots (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER UNIQUE NOT NULL,
+                    owner_id INTEGER NOT NULL,
+                    token TEXT UNIQUE NOT NULL,
+                    webhook_url TEXT DEFAULT '',
+                    created_at INTEGER NOT NULL,
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    FOREIGN KEY(owner_id) REFERENCES users(id) ON DELETE CASCADE
+                )"""
+            )
 
         row = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()
         if row["c"] == 0:

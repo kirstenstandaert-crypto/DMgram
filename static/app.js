@@ -145,8 +145,17 @@
     return `${(b / (1024 * 1024)).toFixed(1)} MB`;
   }
 
+  function isVideoUrl(url) {
+    return /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url || "");
+  }
+
   function avatarHTML(user) {
-    if (user && user.avatar_url) return `<img src="${esc(user.avatar_url)}" alt="" />`;
+    if (user && user.avatar_url) {
+      if (isVideoUrl(user.avatar_url)) {
+        return `<video class="avatar-vid" src="${esc(user.avatar_url)}" autoplay loop muted playsinline></video>`;
+      }
+      return `<img src="${esc(user.avatar_url)}" alt="" />`;
+    }
     const ch = ((user && (user.display_name || user.username || user.name)) || "?")[0].toUpperCase();
     return esc(ch);
   }
@@ -168,6 +177,8 @@
     $("chat-panel").classList.toggle("hidden", name !== "chat");
     $("profile-panel").classList.toggle("hidden", name !== "profile");
     if ($("music-panel")) $("music-panel").classList.toggle("hidden", name !== "music");
+    document.querySelector(".bottom-nav")?.classList.toggle("hidden", name === "chat");
+    $("nav-profile")?.classList.toggle("active", name === "profile");
     if (name !== "profile" && (state.audioMode !== "jam" && state.audioMode !== "radio") && state.audioMode !== "radio") stopAudio();
     window.DMGram?.onShowPanel?.(name);
   }
@@ -194,6 +205,7 @@
     if (!modalEl) return;
     modalEl.classList.add("hidden");
     if (modalEl.id === "modal-viewers") setStoryPaused(false);
+    if (modalEl.id === "modal-avatar-gallery") { $("ag-video")?.pause(); $("ag-video")?.removeAttribute("src"); }
     if (modalEl.id === "modal-post-view") { $("pv-video")?.pause(); $("pv-video")?.removeAttribute("src"); }
     if (modalEl.id === "lightbox") {
       $("lb-video").pause();
@@ -794,7 +806,7 @@
       <div class="list-row clickable" data-uid="${u.id}">
         <div class="row gap">
           <div class="avatar-wrap"><div class="avatar sm">${avatarHTML(u)}</div>${u.online ? '<span class="online-dot sm"></span>' : ""}</div>
-          <div><div class="bold">${esc(u.display_name)}</div><div class="muted xs">@${esc(u.username)}</div></div>
+          <div><div class="bold row gap-sm"><span>${esc(u.display_name)}</span>${u.is_bot ? '<span class="bot-tag">BOT</span>' : ""}</div><div class="muted xs">@${esc(u.username)}</div></div>
         </div>
         <span class="accent-txt xs bold">Mesaj</span>
       </div>`).join("");
@@ -811,7 +823,7 @@
     if (!cachedAllUsers.length) { box.innerHTML = `<div class="muted center xs">Eklenecek baska kullanici yok.</div>`; return; }
     box.innerHTML = cachedAllUsers.map((u) => `
       <label class="list-row clickable">
-        <div class="row gap"><div class="avatar sm">${avatarHTML(u)}</div><div><div class="bold">${esc(u.display_name)}</div><div class="muted xs">@${esc(u.username)}</div></div></div>
+        <div class="row gap"><div class="avatar sm">${avatarHTML(u)}</div><div><div class="bold row gap-sm"><span>${esc(u.display_name)}</span>${u.is_bot ? '<span class="bot-tag">BOT</span>' : ""}</div><div class="muted xs">@${esc(u.username)}</div></div></div>
         <input type="checkbox" class="grp-mem-chk" value="${u.id}" />
       </label>`).join("");
   }
@@ -873,7 +885,7 @@
           </div>
           <div class="conv-body">
             <div class="conv-top">
-              <span class="conv-name truncate">${esc(c.peer.display_name)}</span>
+              <span class="conv-name"><span class="truncate">${esc(c.peer.display_name)}</span>${c.peer.is_bot ? '<span class="bot-tag">BOT</span>' : ""}</span>
               <span class="conv-time">${fmtTime(c.last_time)}</span>
             </div>
             <div class="conv-sub">
@@ -989,19 +1001,26 @@
       });
     });
     showPanel("profile");
+    window.DMGram?.onProfileOpened?.(user);
   }
 
   on("btn-back-profile", "click", () => showPanel(state.profileReturnTo === "chat" && state.activeChat ? "chat" : "inbox"));
   on("pp-avatar-input", "change", async (e) => {
     const f = e.target.files[0];
+    e.target.value = "";
     if (!f) return;
     const fd = new FormData();
     fd.append("file", f);
-    const { user } = await api("/api/profile/avatar", { method: "POST", body: fd });
-    state.me = user;
-    syncMyAvatars();
-    $("pp-avatar").innerHTML = avatarHTML(user);
-    loadNotes();
+    try {
+      const { user } = await api("/api/profile/avatar", { method: "POST", body: fd });
+      state.me = user;
+      syncMyAvatars();
+      $("pp-avatar").innerHTML = avatarHTML(user);
+      window.DMGram?.onProfileOpened?.(user);
+      loadNotes();
+    } catch (err) {
+      alert("Profil medyasi yuklenemedi: " + err.message);
+    }
   });
 
   on("btn-pp-edit", "click", () => {
@@ -1542,7 +1561,7 @@
     $("chat-peer-avatar").innerHTML = avatarHTML(peer);
     $("chat-peer-dot").classList.toggle("hidden", !peer.online);
     $("chat-peer-name").textContent = peer.display_name;
-    $("chat-peer-status").textContent = peer.online ? "Cevrimici" : "Cevrimdisi";
+    $("chat-peer-status").textContent = peer.is_bot ? "Bot" : (peer.online ? "Cevrimici" : "Cevrimdisi");
 
     const { messages } = await api(`/api/messages/${peer.id}`);
     state.messages = messages;
@@ -2437,7 +2456,7 @@
   window.DMGram = {
     state, $, on, esc, api, audioEl, showPanel,
     renderLyricsAt, playTrackSegment, closeStoryViewer, notifyListening, loadNotes,
-    openMusicPicker, closeModalEl, closeAllModals, stopAudio, fmtSec, fmtTime, fmtBytes, uploadFileChunked, openProfilePage, appendOrUpdateMessage, avatarHTML, logout,
+    openMusicPicker, closeModalEl, closeAllModals, stopAudio, fmtSec, fmtTime, fmtBytes, uploadFileChunked, openProfilePage, openDMChat, syncMyAvatars, appendOrUpdateMessage, avatarHTML, logout,
     sendWS: (obj) => { if (state.ws && state.ws.readyState === 1) { state.ws.send(JSON.stringify(obj)); return true; } return false; },
   };
 
