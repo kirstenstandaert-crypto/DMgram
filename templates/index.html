@@ -238,7 +238,7 @@
 
           <div class="pp-stats">
             <div class="pp-stat"><strong id="pp-stat-groups">0</strong><span class="muted xs">Grup</span></div>
-            <div class="pp-stat"><strong id="pp-stat-media">0</strong><span class="muted xs">Medya</span></div>
+            <div class="pp-stat"><strong id="pp-stat-media">0</strong><span class="muted xs">Gonderi</span></div>
           </div>
 
           <div id="pp-actions-me" class="row gap mt hidden full-w">
@@ -255,7 +255,10 @@
         <div id="pp-song-card" class="music-card mx-14 hidden"></div>
 
         <div class="pp-media-section">
-          <div class="section-head"><span id="pp-media-title">Paylasilan Medyalar</span></div>
+          <div class="section-head row space-between">
+            <span id="pp-media-title">Gonderiler</span>
+            <button id="btn-pp-new-post" class="btn-ghost xs no-px hidden" type="button">+ Gonderi Paylas</button>
+          </div>
           <div id="pp-media-grid" class="media-grid"></div>
         </div>
       </div>
@@ -1017,6 +1020,61 @@
       </div>
     </div>
   </aside>
+
+  <!-- SHEET: YENI GONDERI PAYLAS -->
+  <div id="modal-post-create" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Yeni Gonderi</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <div id="post-preview-box" class="post-preview-box hidden">
+        <img id="post-preview-img" class="hidden" alt="" />
+        <video id="post-preview-vid" class="hidden" controls playsinline muted></video>
+      </div>
+      <label class="file-drop">
+        <span id="post-file-label">Fotograf veya Video Sec (Orijinal Kalite)</span>
+        <input id="post-file-input" type="file" accept="image/*,video/*" hidden />
+      </label>
+      <textarea id="post-caption-input" rows="2" maxlength="400" placeholder="Aciklama yaz (opsiyonel)..."></textarea>
+      <div id="post-upload-status" class="muted xs"></div>
+      <button id="btn-post-submit" class="btn-primary mt-sm" type="button">Gonderiyi Paylas</button>
+    </div>
+  </div>
+
+  <!-- MODAL: GONDERI GORUNTULE (INSTAGRAM TARZI) -->
+  <div id="modal-post-view" class="modal hidden">
+    <div class="modal-card post-view-card">
+      <div class="pv-head">
+        <div class="row gap flex1 truncate">
+          <div id="pv-avatar" class="avatar sm"></div>
+          <div class="truncate">
+            <div id="pv-name" class="bold truncate"></div>
+            <div id="pv-time" class="muted xs"></div>
+          </div>
+        </div>
+        <div class="row gap-sm">
+          <button id="pv-delete-btn" class="icon-btn tiny danger-txt hidden" type="button" title="Gonderiyi Sil">🗑</button>
+          <button class="icon-btn tiny close-modal" type="button">✕</button>
+        </div>
+      </div>
+      <div class="pv-media-wrap">
+        <img id="pv-img" class="hidden" alt="" />
+        <video id="pv-video" class="hidden" controls playsinline></video>
+      </div>
+      <div class="pv-footer">
+        <div class="row space-between">
+          <div class="row gap-sm">
+            <button id="pv-like-btn" class="pv-like-btn" type="button">♡</button>
+            <span id="pv-likes-count" class="bold xs">0 begeni</span>
+          </div>
+          <a id="pv-download" class="btn-ghost xs" download>Orijinal Indir</a>
+        </div>
+        <div id="pv-caption" class="pv-caption hidden"></div>
+      </div>
+    </div>
+  </div>
 
   <audio id="global-audio" preload="auto"></audio>
   <script src="/static/app.js"></script>

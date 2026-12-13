@@ -639,3 +639,20 @@ button:active { transform: scale(0.97); }
 .call-card-body { min-width: 0; }
 .call-card-title { font-size: 13.5px; font-weight: 600; color: var(--text); line-height: 1.25; }
 .call-card-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+
+/* PROFIL GONDERILERI (INSTAGRAM TARZI) */
+.post-preview-box {
+  width: 100%; max-height: 240px; border-radius: 14px; overflow: hidden;
+  background: #000; margin-bottom: 10px; display: flex; justify-content: center;
+}
+.post-preview-box img, .post-preview-box video { max-width: 100%; max-height: 240px; object-fit: contain; display: block; }
+
+.post-view-card { padding: 0 !important; overflow: hidden; max-width: 440px; }
+.pv-head { display: flex; align-items: center; justify-content: space-between; padding: 11px 12px; border-bottom: 1px solid var(--border); }
+.pv-media-wrap { background: #000; display: flex; align-items: center; justify-content: center; max-height: 60dvh; overflow: hidden; }
+.pv-media-wrap img, .pv-media-wrap video { width: 100%; max-height: 60dvh; object-fit: contain; display: block; }
+.pv-footer { padding: 10px 14px 14px; }
+.pv-like-btn { background: transparent; color: var(--text); font-size: 24px; line-height: 1; padding: 2px 4px; }
+.pv-like-btn.liked { color: var(--danger); }
+.pv-caption { font-size: 13.5px; line-height: 1.4; margin-top: 8px; word-break: break-word; }

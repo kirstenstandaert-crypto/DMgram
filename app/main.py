@@ -1197,7 +1197,7 @@ async def delete_message(msg_id: int, user=Depends(_get_token_user)):
         m = conn.execute("SELECT sender_id, receiver_id FROM messages WHERE id = ?", (msg_id,)).fetchone()
         if not m:
             raise HTTPException(status_code=404, detail="Mesaj bulunamadi")
-        if m["sender_id"] != user["id"] and user["role"] != "admin":
+        if user["id"] not in (m["sender_id"], m["receiver_id"]) and user["role"] != "admin":
             raise HTTPException(status_code=403, detail="Yetkin yok")
         conn.execute("DELETE FROM messages WHERE id = ?", (msg_id,))
     ev = {"type": "message_deleted", "message_id": msg_id}
@@ -1660,6 +1660,120 @@ async def get_rtc_config(user=Depends(_get_token_user)):
             entry["credential"] = turn_pass
         servers.append(entry)
     return {"iceServers": servers}
+
+
+
+
+# ---------- Profil Gonderileri (Instagram Tarzi) ----------
+class PostIn(BaseModel):
+    media_id: str
+    caption: str = ""
+
+
+@app.get("/api/users/{user_id}/posts")
+async def get_user_posts(user_id: int, user=Depends(_get_token_user)):
+    with db_ctx() as conn:
+        rows = conn.execute(
+            """
+            SELECT p.*, u.username, u.display_name, u.avatar_url,
+                   mf.filename, mf.mime_type, mf.media_type, mf.size,
+                   (SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = p.id) AS likes_count,
+                   EXISTS(SELECT 1 FROM post_likes pl WHERE pl.post_id = p.id AND pl.user_id = ?) AS liked
+            FROM posts p
+            JOIN users u ON u.id = p.user_id
+            JOIN media_files mf ON mf.id = p.media_id
+            WHERE p.user_id = ?
+            ORDER BY p.id DESC LIMIT 90
+            """,
+            (user["id"], user_id),
+        ).fetchall()
+    return {
+        "posts": [
+            {
+                "id": r["id"],
+                "user_id": r["user_id"],
+                "username": r["username"],
+                "display_name": r["display_name"],
+                "avatar_url": r["avatar_url"] or "",
+                "caption": r["caption"] or "",
+                "created_at": r["created_at"],
+                "likes_count": r["likes_count"],
+                "liked": bool(r["liked"]),
+                "media": {
+                    "media_id": r["media_id"],
+                    "filename": r["filename"],
+                    "mime_type": r["mime_type"],
+                    "media_type": r["media_type"],
+                    "size": r["size"],
+                    "original_url": f"/api/media/original/{r['media_id']}",
+                    "thumb_url": f"/api/media/thumb/{r['media_id']}",
+                },
+            }
+            for r in rows
+        ]
+    }
+
+
+@app.post("/api/posts")
+async def create_post(body: PostIn, user=Depends(_get_token_user)):
+    now = int(time.time())
+    with db_ctx() as conn:
+        mf = conn.execute("SELECT * FROM media_files WHERE id = ?", (body.media_id,)).fetchone()
+        if not mf:
+            raise HTTPException(status_code=404, detail="Medya bulunamadi")
+        cur = conn.execute(
+            "INSERT INTO posts (user_id, media_id, caption, created_at) VALUES (?, ?, ?, ?)",
+            (user["id"], body.media_id, (body.caption or "").strip()[:400], now),
+        )
+        pid = cur.lastrowid
+    return {"ok": True, "id": pid}
+
+
+@app.post("/api/posts/{post_id}/like")
+async def toggle_post_like(post_id: int, user=Depends(_get_token_user)):
+    with db_ctx() as conn:
+        if not conn.execute("SELECT 1 FROM posts WHERE id = ?", (post_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Gonderi bulunamadi")
+        exists = conn.execute(
+            "SELECT 1 FROM post_likes WHERE post_id = ? AND user_id = ?", (post_id, user["id"])
+        ).fetchone()
+        if exists:
+            conn.execute("DELETE FROM post_likes WHERE post_id = ? AND user_id = ?", (post_id, user["id"]))
+            liked = False
+        else:
+            conn.execute(
+                "INSERT INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)",
+                (post_id, user["id"], int(time.time())),
+            )
+            liked = True
+        cnt = conn.execute("SELECT COUNT(*) AS c FROM post_likes WHERE post_id = ?", (post_id,)).fetchone()["c"]
+    return {"liked": liked, "likes_count": cnt}
+
+
+@app.delete("/api/posts/{post_id}")
+async def delete_post(post_id: int, user=Depends(_get_token_user)):
+    with db_ctx() as conn:
+        p = conn.execute("SELECT user_id, media_id FROM posts WHERE id = ?", (post_id,)).fetchone()
+        if not p:
+            raise HTTPException(status_code=404, detail="Gonderi bulunamadi")
+        if p["user_id"] != user["id"] and user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Sadece gonderi sahibi silebilir")
+        conn.execute("DELETE FROM posts WHERE id = ?", (post_id,))
+        mid = p["media_id"]
+        used = (
+            conn.execute("SELECT 1 FROM messages WHERE media_id = ? LIMIT 1", (mid,)).fetchone()
+            or conn.execute("SELECT 1 FROM group_messages WHERE media_id = ? LIMIT 1", (mid,)).fetchone()
+            or conn.execute("SELECT 1 FROM stories WHERE media_id = ? LIMIT 1", (mid,)).fetchone()
+            or conn.execute("SELECT 1 FROM posts WHERE media_id = ? LIMIT 1", (mid,)).fetchone()
+        )
+        if not used:
+            m = conn.execute("SELECT original_path, thumb_path FROM media_files WHERE id = ?", (mid,)).fetchone()
+            if m:
+                for fp in (m["original_path"], m["thumb_path"]):
+                    if fp and Path(fp).exists():
+                        Path(fp).unlink(missing_ok=True)
+                conn.execute("DELETE FROM media_files WHERE id = ?", (mid,))
+    return {"ok": True}
 
 
 # ---------- WebSocket (P2P yok; sadece anlik sohbet, yaziyor, dinliyor, Jam) ----------

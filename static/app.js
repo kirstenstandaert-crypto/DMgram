@@ -194,6 +194,7 @@
     if (!modalEl) return;
     modalEl.classList.add("hidden");
     if (modalEl.id === "modal-viewers") setStoryPaused(false);
+    if (modalEl.id === "modal-post-view") { $("pv-video")?.pause(); $("pv-video")?.removeAttribute("src"); }
     if (modalEl.id === "lightbox") {
       $("lb-video").pause();
       $("lb-video").removeAttribute("src");
@@ -897,7 +898,8 @@
   async function openProfilePage(userId, returnTo = "inbox") {
     closeAllModals();
     state.profileReturnTo = returnTo;
-    const [{ user }, { media }] = await Promise.all([api(`/api/users/${userId}`), api(`/api/users/${userId}/shared-media`)]);
+    const [{ user }, { posts }] = await Promise.all([api(`/api/users/${userId}`), api(`/api/users/${userId}/posts`)]);
+    state.viewingPosts = posts || [];
     state.viewingProfile = user;
     const isMe = user.id === state.me.id;
 
@@ -911,7 +913,7 @@
     $("pp-handle").textContent = "@" + user.username + (user.online ? " • Cevrimici" : "");
     $("pp-bio").textContent = user.bio || (isMe ? "Biyografi eklemek icin profili duzenle" : "Biyografi yok");
     $("pp-stat-groups").textContent = String(user.group_count || 0);
-    $("pp-stat-media").textContent = String(media.length);
+    $("pp-stat-media").textContent = String(state.viewingPosts.length);
 
     $("pp-actions-me").classList.toggle("hidden", !isMe);
     $("pp-actions-other").classList.toggle("hidden", isMe);
@@ -968,18 +970,22 @@
       sc.classList.add("hidden");
     }
 
-    $("pp-media-title").textContent = isMe ? "Yukledigin Medyalar" : "Paylasilan Medyalar";
+    $("pp-media-title").textContent = "Gonderiler";
+    $("btn-pp-new-post")?.classList.toggle("hidden", !isMe);
     const grid = $("pp-media-grid");
-    grid.innerHTML = !media.length
-      ? `<div class="muted xs center" style="grid-column:1/-1;padding:18px 0;">Henuz medya yok.</div>`
-      : media.map((m) => `
-          <div class="media-tile" data-lb-url="${esc(m.original_url)}" data-lb-type="${esc(m.media_type)}" data-lb-name="${esc(m.filename)}">
-            ${m.media_type === "video"
-              ? `<video src="${esc(m.original_url)}" muted preload="metadata"></video><span class="media-tile-vid">▶</span>`
-              : `<img src="${esc(m.thumb_url)}" loading="lazy" alt="" />`}
+    grid.innerHTML = !state.viewingPosts.length
+      ? `<div class="muted xs center" style="grid-column:1/-1;padding:22px 0;">${isMe ? "Henuz gonderi paylasmadin." : "Henuz gonderi yok."}</div>`
+      : state.viewingPosts.map((p, idx) => `
+          <div class="media-tile" data-post-idx="${idx}">
+            ${p.media.media_type === "video"
+              ? `<video src="${esc(p.media.original_url)}" muted preload="metadata"></video><span class="media-tile-vid">▶</span>`
+              : `<img src="${esc(p.media.thumb_url)}" loading="lazy" alt="" />`}
           </div>`).join("");
-    grid.querySelectorAll(".media-tile").forEach((el) => {
-      el.addEventListener("click", () => openLightbox(el.dataset.lbUrl, el.dataset.lbType, el.dataset.lbName, false));
+    grid.querySelectorAll("[data-post-idx]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const post = state.viewingPosts[Number(el.dataset.postIdx)];
+        if (post) window.DMGram?.openPostViewer?.(post);
+      });
     });
     showPanel("profile");
   }
@@ -1869,7 +1875,8 @@
     const isMine = msg.sender_id === state.me.id;
     $("ma-copy").classList.toggle("hidden", !msg.text);
     $("ma-edit").classList.toggle("hidden", !(isMine && msg.text));
-    $("ma-delete").classList.toggle("hidden", !(isMine || state.me.role === "admin"));
+    const isDM = state.activeChat?.kind === "dm";
+    $("ma-delete").classList.toggle("hidden", !(isMine || isDM || state.me.role === "admin"));
     $("modal-msg-actions").classList.remove("hidden");
   }
 
@@ -2373,7 +2380,7 @@
   window.DMGram = {
     state, $, on, esc, api, audioEl, showPanel,
     renderLyricsAt, notifyListening, loadNotes,
-    openMusicPicker, closeModalEl, closeAllModals, stopAudio, fmtSec, appendOrUpdateMessage, avatarHTML, logout,
+    openMusicPicker, closeModalEl, closeAllModals, stopAudio, fmtSec, fmtTime, fmtBytes, uploadFileChunked, openProfilePage, appendOrUpdateMessage, avatarHTML, logout,
     sendWS: (obj) => { if (state.ws && state.ws.readyState === 1) { state.ws.send(JSON.stringify(obj)); return true; } return false; },
   };
 

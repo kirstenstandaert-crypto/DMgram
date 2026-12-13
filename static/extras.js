@@ -602,4 +602,125 @@
     if ($("mp-share-note-toggle")) $("mp-share-note-toggle").checked = extra.radioAutoNote;
   });
 
+
+
+  // ---------- PROFIL GONDERILERI (OLUSTUR & GORUNTULE) ----------
+  let activePost = null;
+
+  function resetPostCreator() {
+    $("post-file-input").value = "";
+    $("post-file-label").textContent = "Fotograf veya Video Sec (Orijinal Kalite)";
+    $("post-caption-input").value = "";
+    $("post-upload-status").textContent = "";
+    $("post-preview-box")?.classList.add("hidden");
+    $("post-preview-img")?.classList.add("hidden");
+    $("post-preview-vid")?.classList.add("hidden");
+    $("post-preview-vid")?.pause();
+  }
+
+  on("btn-pp-new-post", "click", () => {
+    resetPostCreator();
+    $("modal-post-create")?.classList.remove("hidden");
+  });
+
+  on("post-file-input", "change", (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    $("post-file-label").textContent = `${f.name} (${G.fmtBytes(f.size)})`;
+    const url = URL.createObjectURL(f);
+    $("post-preview-box").classList.remove("hidden");
+    const isVid = (f.type || "").startsWith("video/");
+    $("post-preview-img").classList.toggle("hidden", isVid);
+    $("post-preview-vid").classList.toggle("hidden", !isVid);
+    if (isVid) $("post-preview-vid").src = url;
+    else $("post-preview-img").src = url;
+  });
+
+  on("btn-post-submit", "click", async () => {
+    const file = $("post-file-input").files[0];
+    if (!file) return alert("Once bir fotograf veya video sec.");
+    const btn = $("btn-post-submit");
+    btn.disabled = true;
+    try {
+      const uploaded = await G.uploadFileChunked(file, (pct) => {
+        $("post-upload-status").textContent = `Yukleniyor... %${pct}`;
+      });
+      await api("/api/posts", {
+        method: "POST",
+        body: { media_id: uploaded.media_id, caption: $("post-caption-input").value.trim() },
+      });
+      closeModalEl($("modal-post-create"));
+      G.openProfilePage(state.me.id, state.profileReturnTo);
+    } catch (err) {
+      $("post-upload-status").textContent = "Hata: " + err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  function renderPostLikeUI(post) {
+    const btn = $("pv-like-btn");
+    btn.textContent = post.liked ? "❤️" : "♡";
+    btn.classList.toggle("liked", Boolean(post.liked));
+    $("pv-likes-count").textContent = `${post.likes_count || 0} begeni`;
+  }
+
+  G.openPostViewer = (post) => {
+    activePost = post;
+    $("pv-avatar").innerHTML = G.avatarHTML(post);
+    $("pv-name").textContent = post.display_name || post.username;
+    $("pv-time").textContent = G.fmtTime(post.created_at);
+
+    const canDel = state.me && (post.user_id === state.me.id || state.me.role === "admin");
+    $("pv-delete-btn").classList.toggle("hidden", !canDel);
+
+    const img = $("pv-img");
+    const vid = $("pv-video");
+    img.classList.add("hidden");
+    vid.classList.add("hidden");
+    vid.pause();
+    if (post.media.media_type === "video") {
+      vid.src = post.media.original_url;
+      vid.classList.remove("hidden");
+    } else {
+      img.src = post.media.original_url;
+      img.classList.remove("hidden");
+    }
+
+    $("pv-download").href = `${post.media.original_url}?download=1`;
+    $("pv-download").setAttribute("download", post.media.filename || "gonderi");
+    renderPostLikeUI(post);
+
+    const cap = $("pv-caption");
+    if (post.caption) {
+      cap.innerHTML = `<strong>${esc(post.username)}</strong> ${esc(post.caption)}`;
+      cap.classList.remove("hidden");
+    } else {
+      cap.classList.add("hidden");
+    }
+    $("modal-post-view").classList.remove("hidden");
+  };
+
+  on("pv-like-btn", "click", async () => {
+    if (!activePost) return;
+    try {
+      const res = await api(`/api/posts/${activePost.id}/like`, { method: "POST" });
+      activePost.liked = res.liked;
+      activePost.likes_count = res.likes_count;
+      renderPostLikeUI(activePost);
+    } catch {}
+  });
+
+  on("pv-delete-btn", "click", async () => {
+    if (!activePost || !confirm("Bu gonderi kalici olarak silinsin mi?")) return;
+    try {
+      await api(`/api/posts/${activePost.id}`, { method: "DELETE" });
+      const uid = activePost.user_id;
+      closeModalEl($("modal-post-view"));
+      G.openProfilePage(uid, state.profileReturnTo);
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
 })();

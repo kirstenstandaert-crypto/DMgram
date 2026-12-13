@@ -11,7 +11,7 @@ if IS_POSTGRES:
     from psycopg.rows import dict_row
 
 _RETURNING_ID_RE = re.compile(
-    r"^\s*INSERT\s+INTO\s+(users|stories|messages|groups|group_messages|chat_playlist)\b",
+    r"^\s*INSERT\s+INTO\s+(users|stories|messages|groups|group_messages|chat_playlist|stickers|posts)\b",
     re.I,
 )
 
@@ -478,6 +478,79 @@ def init_db() -> bool:
         _ensure_column(conn, "stories", "lyrics_pos", "TEXT DEFAULT 'bottom'")
         _ensure_column(conn, "stories", "overlay_text", "TEXT DEFAULT ''")
         _ensure_column(conn, "stories", "is_close_friends", "INTEGER DEFAULT 0")
+
+        if IS_POSTGRES:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS stickers (
+                    id SERIAL PRIMARY KEY,
+                    creator_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    name TEXT DEFAULT '',
+                    filename TEXT NOT NULL,
+                    created_at BIGINT NOT NULL
+                )"""
+            )
+        else:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS stickers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    creator_id INTEGER NOT NULL,
+                    name TEXT DEFAULT '',
+                    filename TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    FOREIGN KEY(creator_id) REFERENCES users(id) ON DELETE CASCADE
+                )"""
+            )
+        for tbl in ("messages", "group_messages"):
+            _ensure_column(conn, tbl, "sticker_id", "INTEGER DEFAULT NULL")
+
+        if IS_POSTGRES:
+            _ensure_column(conn, "chat_themes", "color", "TEXT DEFAULT '#3797F0'")
+        else:
+            t_cols = {r["name"] for r in conn.execute("PRAGMA table_info(chat_themes)").fetchall()}
+            if "color" not in t_cols:
+                conn.execute("DROP TABLE IF EXISTS chat_themes")
+                conn.execute("CREATE TABLE chat_themes (chat_key TEXT PRIMARY KEY, color TEXT NOT NULL)")
+
+        if IS_POSTGRES:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS posts (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    media_id TEXT NOT NULL REFERENCES media_files(id) ON DELETE CASCADE,
+                    caption TEXT DEFAULT '',
+                    created_at BIGINT NOT NULL
+                )"""
+            )
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS post_likes (
+                    post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    created_at BIGINT NOT NULL,
+                    PRIMARY KEY (post_id, user_id)
+                )"""
+            )
+        else:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS posts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    media_id TEXT NOT NULL,
+                    caption TEXT DEFAULT '',
+                    created_at INTEGER NOT NULL,
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    FOREIGN KEY(media_id) REFERENCES media_files(id) ON DELETE CASCADE
+                )"""
+            )
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS post_likes (
+                    post_id INTEGER NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY (post_id, user_id),
+                    FOREIGN KEY(post_id) REFERENCES posts(id) ON DELETE CASCADE,
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+                )"""
+            )
 
         row = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()
         if row["c"] == 0:
