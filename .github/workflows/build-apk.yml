@@ -41,15 +41,16 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           keytool -genkeypair -v \
             -keystore /tmp/dmgram-release.jks \
+            -storetype PKCS12 \
             -alias dmgram \
             -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass DmgramStore123! -keypass DmgramKey123! \
+            -storepass Dmgram123! -keypass Dmgram123! \
             -dname "CN=DMGram, OU=App, O=DMGram, L=Istanbul, S=Istanbul, C=TR"
           ./gradlew assembleRelease --no-daemon \
             -Pandroid.injected.signing.store.file=/tmp/dmgram-release.jks \
-            -Pandroid.injected.signing.store.password=DmgramStore123! \
+            -Pandroid.injected.signing.store.password=Dmgram123! \
             -Pandroid.injected.signing.key.alias=dmgram \
-            -Pandroid.injected.signing.key.password=DmgramKey123!
+            -Pandroid.injected.signing.key.password=Dmgram123!
 
       - name: Upload DMGram APK
         uses: actions/upload-artifact@v4
