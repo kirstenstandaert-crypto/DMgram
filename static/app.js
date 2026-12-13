@@ -199,9 +199,10 @@
       $("lb-video").pause();
       $("lb-video").removeAttribute("src");
     }
-    if ((modalEl.id === "modal-note-view" || modalEl.id === "modal-music") && (state.audioMode !== "jam" && state.audioMode !== "radio")) {
+    if ((modalEl.id === "modal-note-view" || modalEl.id === "modal-music" || modalEl.id === "modal-post-view") && (state.audioMode !== "jam" && state.audioMode !== "radio")) {
       stopAudio();
     }
+    window.DMGram?.onModalClosed?.(modalEl.id);
   }
 
   function closeAllModals() {
@@ -1278,13 +1279,66 @@
     renderCurrentStory();
   }
 
-  function closeStoryViewer() {
+  function openStoryPreview() {
+    const file = $("story-file-input").files[0];
+    if (!file) return alert("Onizleme icin once bir fotograf veya video sec.");
+    if (state._svPreviewUrl) { try { URL.revokeObjectURL(state._svPreviewUrl); } catch {} }
+    const objUrl = URL.createObjectURL(file);
+    state._svPreviewUrl = objUrl;
+    const isVid = (file.type || "").startsWith("video/");
+    const pq = $("story-poll-q").value.trim();
+    const fakeStory = {
+      id: -1,
+      user_id: state.me.id,
+      media_type: isVid ? "video" : "image",
+      original_url: objUrl,
+      caption: $("story-caption-input").value.trim(),
+      overlay_text: $("story-overlay-input").value.trim(),
+      song_start: state.storySong ? state.storySong.start : 0,
+      lyrics_style: state.storyLyricsStyle || "classic",
+      lyrics_pos: state.storyLyricsPos || "bottom",
+      is_close_friends: $("story-cf-check").checked,
+      song: state.storySong ? state.storySong.track : null,
+      poll: pq ? { question: pq, opt_a: $("story-poll-a").value.trim() || "Evet", opt_b: $("story-poll-b").value.trim() || "Hayir", votes_a: 0, votes_b: 0, my_choice: null } : null,
+      views_count: 0,
+      likes_count: 0,
+      liked: false,
+      created_at: Math.floor(Date.now() / 1000),
+    };
+    state._savedStoryGroups = state.storyGroups;
+    state.svPreviewMode = true;
+    state.storyGroups = [{
+      user_id: state.me.id,
+      display_name: state.me.display_name,
+      avatar_url: state.me.avatar_url || "",
+      stories: [fakeStory],
+    }];
+    $("modal-story-create").classList.add("hidden");
+    openStoryViewer(0);
+  }
+
+  function closeStoryViewer(reopenCreator = true) {
     clearInterval(state.svTimer);
     if ((state.audioMode !== "jam" && state.audioMode !== "radio")) stopAudio();
     $("sv-video").pause();
     $("story-viewer").classList.add("hidden");
+    if (state.svPreviewMode) {
+      state.svPreviewMode = false;
+      state.storyGroups = state._savedStoryGroups || [];
+      state._savedStoryGroups = null;
+      if (state._svPreviewUrl) { try { URL.revokeObjectURL(state._svPreviewUrl); } catch {} state._svPreviewUrl = null; }
+      if (reopenCreator) $("modal-story-create").classList.remove("hidden");
+      return;
+    }
     loadStories();
   }
+
+  on("btn-story-preview", "click", openStoryPreview);
+  on("sv-preview-back", "click", () => closeStoryViewer(true));
+  on("sv-preview-publish", "click", () => {
+    closeStoryViewer(true);
+    $("btn-story-submit")?.click();
+  });
 
   function setStoryPaused(paused) {
     state.svPaused = paused;
@@ -1344,7 +1398,7 @@
     const s = g.stories[state.svStoryIdx];
     if (!s) return closeStoryViewer();
 
-    api(`/api/stories/${s.id}/view`, { method: "POST" }).catch(() => {});
+    if (!state.svPreviewMode) api(`/api/stories/${s.id}/view`, { method: "POST" }).catch(() => {});
     $("sv-bars").innerHTML = g.stories.map((_, i) => `<div class="sv-bar"><div class="sv-bar-fill" style="width:${i < state.svStoryIdx ? 100 : 0}%"></div></div>`).join("");
     $("sv-avatar").innerHTML = avatarHTML(g);
     $("sv-name").textContent = g.display_name;
@@ -1352,9 +1406,12 @@
     $("sv-time").textContent = fmtTime(s.created_at);
 
     const isOwner = g.user_id === state.me.id;
-    $("sv-delete-btn").classList.toggle("hidden", !isOwner && state.me.role !== "admin");
-    $("sv-footer-owner").classList.toggle("hidden", !isOwner);
-    $("sv-footer-guest").classList.toggle("hidden", isOwner);
+    const isPrev = Boolean(state.svPreviewMode);
+    if (isPrev) $("sv-time").textContent = "Onizleme";
+    $("sv-delete-btn").classList.toggle("hidden", isPrev || (!isOwner && state.me.role !== "admin"));
+    $("sv-footer-preview")?.classList.toggle("hidden", !isPrev);
+    $("sv-footer-owner").classList.toggle("hidden", isPrev || !isOwner);
+    $("sv-footer-guest").classList.toggle("hidden", isPrev || isOwner);
     $("sv-viewers-btn").textContent = `Gorenler (${s.views_count}) • ❤️ ${s.likes_count || 0}`;
 
     const likeBtn = $("sv-like-btn");
@@ -2379,7 +2436,7 @@
 
   window.DMGram = {
     state, $, on, esc, api, audioEl, showPanel,
-    renderLyricsAt, notifyListening, loadNotes,
+    renderLyricsAt, playTrackSegment, closeStoryViewer, notifyListening, loadNotes,
     openMusicPicker, closeModalEl, closeAllModals, stopAudio, fmtSec, fmtTime, fmtBytes, uploadFileChunked, openProfilePage, appendOrUpdateMessage, avatarHTML, logout,
     sendWS: (obj) => { if (state.ws && state.ws.readyState === 1) { state.ws.send(JSON.stringify(obj)); return true; } return false; },
   };

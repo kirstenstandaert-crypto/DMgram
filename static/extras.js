@@ -35,6 +35,7 @@
   G.onShowPanel = (panelName) => {
     $("music-panel")?.classList.toggle("hidden", panelName !== "music");
     $("nav-inbox")?.classList.toggle("active", panelName === "inbox");
+    $("nav-dm")?.classList.remove("active");
     $("nav-music")?.classList.toggle("active", panelName === "music");
     syncMiniPlayer();
   };
@@ -604,8 +605,42 @@
 
 
 
-  // ---------- PROFIL GONDERILERI (OLUSTUR & GORUNTULE) ----------
+
+  // ---------- ALT BAR: DM TUSU ----------
+  on("nav-dm", "click", () => {
+    showPanel("inbox");
+    $("nav-inbox")?.classList.remove("active");
+    $("nav-dm")?.classList.add("active");
+    const scroller = document.querySelector(".inbox-scroll");
+    const dmBlock = document.querySelector(".dm-block");
+    if (scroller && dmBlock) {
+      scroller.scrollTo({ top: Math.max(0, dmBlock.offsetTop - 6), behavior: "smooth" });
+    }
+  });
+
+  // ---------- PROFIL GONDERILERI (MUZIK + ISTEGE BAGLI SOZLER + ONIZLEME) ----------
   let activePost = null;
+  let postPreviewMode = false;
+  let postPreviewObjUrl = null;
+  let postDraftSong = null; // { track, start }
+  let pvShowLyrics = false;
+
+  function renderPostSongDraft() {
+    const box = $("post-selected-song");
+    const clr = $("btn-post-clear-song");
+    const lyrWrap = $("post-lyrics-toggle-wrap");
+    if (postDraftSong) {
+      box.textContent = `♪ ${postDraftSong.track.title} — ${postDraftSong.track.artist} (${fmtSec(postDraftSong.start)})`;
+      box.classList.remove("hidden");
+      clr.classList.remove("hidden");
+      lyrWrap.classList.remove("hidden");
+    } else {
+      box.classList.add("hidden");
+      clr.classList.add("hidden");
+      lyrWrap.classList.add("hidden");
+      if ($("post-show-lyrics")) $("post-show-lyrics").checked = false;
+    }
+  }
 
   function resetPostCreator() {
     $("post-file-input").value = "";
@@ -616,11 +651,26 @@
     $("post-preview-img")?.classList.add("hidden");
     $("post-preview-vid")?.classList.add("hidden");
     $("post-preview-vid")?.pause();
+    postDraftSong = null;
+    if ($("post-show-lyrics")) $("post-show-lyrics").checked = false;
+    renderPostSongDraft();
   }
 
   on("btn-pp-new-post", "click", () => {
     resetPostCreator();
     $("modal-post-create")?.classList.remove("hidden");
+  });
+
+  on("btn-post-pick-song", "click", () => {
+    G.openMusicPicker((track, start) => {
+      postDraftSong = { track, start };
+      renderPostSongDraft();
+    }, "segment", "Gonderi Sarkisi Sec");
+  });
+
+  on("btn-post-clear-song", "click", () => {
+    postDraftSong = null;
+    renderPostSongDraft();
   });
 
   on("post-file-input", "change", (e) => {
@@ -636,7 +686,36 @@
     else $("post-preview-img").src = url;
   });
 
-  on("btn-post-submit", "click", async () => {
+  on("btn-post-preview", "click", () => {
+    const file = $("post-file-input").files[0];
+    if (!file) return alert("Onizleme icin once bir fotograf veya video sec.");
+    if (postPreviewObjUrl) { try { URL.revokeObjectURL(postPreviewObjUrl); } catch {} }
+    postPreviewObjUrl = URL.createObjectURL(file);
+    const isVid = (file.type || "").startsWith("video/");
+    const fakePost = {
+      id: -1,
+      user_id: state.me.id,
+      username: state.me.username,
+      display_name: state.me.display_name,
+      avatar_url: state.me.avatar_url || "",
+      caption: $("post-caption-input").value.trim(),
+      song: postDraftSong ? postDraftSong.track : null,
+      song_start: postDraftSong ? postDraftSong.start : 0,
+      show_lyrics: Boolean(postDraftSong && $("post-show-lyrics")?.checked),
+      created_at: Math.floor(Date.now() / 1000),
+      likes_count: 0,
+      liked: false,
+      media: {
+        media_type: isVid ? "video" : "image",
+        original_url: postPreviewObjUrl,
+        filename: file.name || "gonderi",
+      },
+    };
+    $("modal-post-create").classList.add("hidden");
+    G.openPostViewer(fakePost, true);
+  });
+
+  async function publishCurrentPost() {
     const file = $("post-file-input").files[0];
     if (!file) return alert("Once bir fotograf veya video sec.");
     const btn = $("btn-post-submit");
@@ -647,7 +726,13 @@
       });
       await api("/api/posts", {
         method: "POST",
-        body: { media_id: uploaded.media_id, caption: $("post-caption-input").value.trim() },
+        body: {
+          media_id: uploaded.media_id,
+          caption: $("post-caption-input").value.trim(),
+          song_id: postDraftSong ? postDraftSong.track.video_id : null,
+          song_start: postDraftSong ? postDraftSong.start : 0,
+          show_lyrics: Boolean(postDraftSong && $("post-show-lyrics")?.checked),
+        },
       });
       closeModalEl($("modal-post-create"));
       G.openProfilePage(state.me.id, state.profileReturnTo);
@@ -656,7 +741,9 @@
     } finally {
       btn.disabled = false;
     }
-  });
+  }
+
+  on("btn-post-submit", "click", publishCurrentPost);
 
   function renderPostLikeUI(post) {
     const btn = $("pv-like-btn");
@@ -665,14 +752,27 @@
     $("pv-likes-count").textContent = `${post.likes_count || 0} begeni`;
   }
 
-  G.openPostViewer = (post) => {
+  function syncPostLyricsVisibility() {
+    const ov = $("pv-lyrics-overlay");
+    const tgl = $("pv-lyrics-toggle");
+    const hasSong = Boolean(activePost && activePost.song);
+    ov?.classList.toggle("hidden", !(hasSong && pvShowLyrics));
+    tgl?.classList.toggle("active", Boolean(pvShowLyrics));
+  }
+
+  G.openPostViewer = (post, isPreview = false) => {
     activePost = post;
+    postPreviewMode = Boolean(isPreview);
+
     $("pv-avatar").innerHTML = G.avatarHTML(post);
     $("pv-name").textContent = post.display_name || post.username;
-    $("pv-time").textContent = G.fmtTime(post.created_at);
+    $("pv-time").textContent = postPreviewMode ? "Paylasilmadan once onizleme" : G.fmtTime(post.created_at);
+    $("pv-preview-badge")?.classList.toggle("hidden", !postPreviewMode);
 
-    const canDel = state.me && (post.user_id === state.me.id || state.me.role === "admin");
+    const canDel = !postPreviewMode && state.me && (post.user_id === state.me.id || state.me.role === "admin");
     $("pv-delete-btn").classList.toggle("hidden", !canDel);
+    $("pv-social-row")?.classList.toggle("hidden", postPreviewMode);
+    $("pv-preview-actions")?.classList.toggle("hidden", !postPreviewMode);
 
     const img = $("pv-img");
     const vid = $("pv-video");
@@ -681,7 +781,9 @@
     vid.pause();
     if (post.media.media_type === "video") {
       vid.src = post.media.original_url;
+      vid.muted = Boolean(post.song);
       vid.classList.remove("hidden");
+      if (postPreviewMode) vid.play().catch(() => {});
     } else {
       img.src = post.media.original_url;
       img.classList.remove("hidden");
@@ -698,11 +800,66 @@
     } else {
       cap.classList.add("hidden");
     }
+
+    // Gonderi Muzigi & Istege Bagli Sozler
+    const mbar = $("pv-music-bar");
+    const lyrBtn = $("pv-lyrics-toggle");
+    if (post.song) {
+      mbar.classList.remove("hidden");
+      $("pv-music-cover").src = post.song.thumbnail || "";
+      $("pv-music-title").textContent = post.song.title;
+      $("pv-music-artist").textContent = post.song.artist;
+      $("pv-music-play").textContent = "⏸";
+
+      const hasLyrics = Boolean(post.song.lyrics && post.song.lyrics.length);
+      pvShowLyrics = Boolean(post.show_lyrics);
+      lyrBtn.classList.toggle("hidden", !(hasLyrics || post.show_lyrics));
+      syncPostLyricsVisibility();
+
+      G.playTrackSegment(post.song, post.song_start || 0, $("pv-lyrics-overlay"), "segment");
+    } else {
+      mbar.classList.add("hidden");
+      pvShowLyrics = false;
+      syncPostLyricsVisibility();
+    }
+
     $("modal-post-view").classList.remove("hidden");
   };
 
+  on("pv-music-play", "click", () => {
+    if (!activePost?.song) return;
+    if (audioEl.paused) {
+      audioEl.play().catch(() => {});
+      $("pv-music-play").textContent = "⏸";
+    } else {
+      audioEl.pause();
+      $("pv-music-play").textContent = "▶";
+    }
+  });
+
+  on("pv-lyrics-toggle", "click", () => {
+    pvShowLyrics = !pvShowLyrics;
+    syncPostLyricsVisibility();
+  });
+
+  on("pv-back-edit", "click", () => closeModalEl($("modal-post-view")));
+  on("pv-publish-now", "click", () => {
+    postPreviewMode = false;
+    closeModalEl($("modal-post-view"));
+    $("modal-post-create").classList.remove("hidden");
+    publishCurrentPost();
+  });
+
+  G.onModalClosed = (modalId) => {
+    if (modalId === "modal-post-view" && postPreviewMode) {
+      postPreviewMode = false;
+      if (postPreviewObjUrl) { try { URL.revokeObjectURL(postPreviewObjUrl); } catch {} postPreviewObjUrl = null; }
+      $("modal-post-create")?.classList.remove("hidden");
+    }
+  };
+
   on("pv-like-btn", "click", async () => {
-    if (!activePost) return;
+    if (!activePost || postPreviewMode) return;
     try {
       const res = await api(`/api/posts/${activePost.id}/like`, { method: "POST" });
       activePost.liked = res.liked;
@@ -712,7 +869,7 @@
   });
 
   on("pv-delete-btn", "click", async () => {
-    if (!activePost || !confirm("Bu gonderi kalici olarak silinsin mi?")) return;
+    if (!activePost || postPreviewMode || !confirm("Bu gonderi kalici olarak silinsin mi?")) return;
     try {
       await api(`/api/posts/${activePost.id}`, { method: "DELETE" });
       const uid = activePost.user_id;
@@ -723,4 +880,115 @@
     }
   });
 
+  // ---------- TELEFON GERI TUSU YONETIMI (UYGULAMADAN DIREKT ATMA DUZELTMESI) ----------
+  let backGuardArmed = false;
+  let exitResetTimer = null;
+  let toastTimer = null;
+
+  function showToast(msg, ms = 2000) {
+    const el = $("app-toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add("hidden"), ms);
+  }
+
+  function armBackGuard() {
+    if (backGuardArmed) return;
+    try {
+      history.pushState({ dmgram: "guard" }, "");
+      backGuardArmed = true;
+    } catch {}
+  }
+
+  try {
+    history.replaceState({ dmgram: "root" }, "");
+    armBackGuard();
+  } catch {}
+
+  // Kullanici herhangi bir islem yaparsa cikis sayacini iptal edip korumayi yeniden kur
+  document.addEventListener("click", () => {
+    if (!backGuardArmed) {
+      clearTimeout(exitResetTimer);
+      armBackGuard();
+    }
+  }, true);
+
+  function handleHardwareBack() {
+    // 1) Aktif arama ekrani aciksa uygulamadan atma
+    if ($("call-overlay") && !$("call-overlay").classList.contains("hidden")) {
+      return true;
+    }
+    // 2) Profil yan menusu (Sidebar)
+    if ($("profile-sidebar") && !$("profile-sidebar").classList.contains("hidden")) {
+      if (!$("sb-view-settings").classList.contains("hidden")) {
+        $("btn-sb-back")?.click();
+      } else {
+        closeProfileSidebar();
+      }
+      return true;
+    }
+    // 3) En ustteki modallar (Muzik secici her zaman ustte oldugu icin once kontrol edilir)
+    const priorityModals = [
+      "lightbox",
+      "modal-music",
+      "modal-viewers",
+      "modal-jam-lyrics",
+      "modal-call-picker",
+      "modal-msg-actions",
+      "modal-post-view",
+      "modal-post-create",
+      "modal-stickers",
+    ];
+    for (const id of priorityModals) {
+      const m = $(id);
+      if (m && !m.classList.contains("hidden")) {
+        closeModalEl(m);
+        return true;
+      }
+    }
+    // 4) Hikaye izleyici
+    if ($("story-viewer") && !$("story-viewer").classList.contains("hidden")) {
+      G.closeStoryViewer?.(true);
+      return true;
+    }
+    // 5) Diger acik herhangi bir modal
+    const anyModal = [...document.querySelectorAll(".modal")].reverse().find((m) => !m.classList.contains("hidden"));
+    if (anyModal) {
+      closeModalEl(anyModal);
+      return true;
+    }
+    // 6) Alt panellerden ana ekrana don
+    if ($("profile-panel") && !$("profile-panel").classList.contains("hidden")) {
+      $("btn-back-profile")?.click();
+      return true;
+    }
+    if ($("music-panel") && !$("music-panel").classList.contains("hidden")) {
+      $("btn-back-music")?.click();
+      return true;
+    }
+    if ($("chat-panel") && !$("chat-panel").classList.contains("hidden")) {
+      $("btn-back-inbox")?.click();
+      return true;
+    }
+    // 7) Ana ekranda arama kutusu aciksa onu kapat
+    if ($("inbox-search-wrap") && !$("inbox-search-wrap").classList.contains("hidden")) {
+      $("btn-toggle-search")?.click();
+      return true;
+    }
+    return false;
+  }
+
+  window.addEventListener("popstate", () => {
+    backGuardArmed = false;
+    if (handleHardwareBack()) {
+      armBackGuard();
+      return;
+    }
+    // Ana ekrandayken ilk geri tusunda uyar, 2.2 sn icinde ikinci kez basilirsa cik
+    showToast("Cikmak icin tekrar geri tusuna bas", 2200);
+    clearTimeout(exitResetTimer);
+    exitResetTimer = setTimeout(() => armBackGuard(), 2200);
+  });
 })();

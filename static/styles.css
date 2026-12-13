@@ -656,3 +656,52 @@ button:active { transform: scale(0.97); }
 .pv-like-btn { background: transparent; color: var(--text); font-size: 24px; line-height: 1; padding: 2px 4px; }
 .pv-like-btn.liked { color: var(--danger); }
 .pv-caption { font-size: 13.5px; line-height: 1.4; margin-top: 8px; word-break: break-word; }
+
+
+/* ALT NAV: ORTADA HIKAYE BUTONU & 5 SEKME DENGESI */
+.bottom-nav .nav-btn { flex: 1; min-width: 0; padding: 4px 2px; }
+.nav-center-btn .nav-story-pill {
+  width: 34px; height: 26px; border-radius: 10px;
+  background: var(--blue); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 3px 12px rgba(55, 151, 240, 0.35);
+}
+.nav-center-btn .nav-story-pill svg { width: 18px; height: 18px; }
+
+/* MODAL KATMAN SIRALAMASI (MUZIK SECICI HER ZAMAN USTTE) */
+#modal-post-view { z-index: 58; }
+#modal-music { z-index: 66; }
+#lightbox { z-index: 70; }
+
+/* GONDERI MUZIGI & ISTEGE BAGLI SOZLER */
+.post-lyrics-opt {
+  display: flex; align-items: center; gap: 8px; font-size: 13px;
+  color: var(--text); cursor: pointer; padding: 4px 2px;
+}
+.pv-media-wrap { position: relative; }
+.pv-lyrics-overlay {
+  position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 3;
+  background: rgba(8, 9, 13, 0.72); backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px;
+  padding: 8px 10px; text-align: center; pointer-events: none;
+}
+.pv-lyrics-overlay .lyric-line.prev,
+.pv-lyrics-overlay .lyric-line.next { font-size: 11.5px; }
+.pv-lyrics-overlay .lyric-line.curr { font-size: 14.5px; }
+
+.pv-music-bar {
+  display: flex; align-items: center; gap: 9px;
+  background: var(--msg-in); border: 1px solid var(--border);
+  border-radius: 12px; padding: 7px 9px; margin-bottom: 10px;
+}
+.pv-music-cover { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
+
+/* GERI TUSU CIKIS TOAST */
+.app-toast {
+  position: fixed; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%); z-index: 95;
+  background: rgba(23, 25, 31, 0.95); color: #fff;
+  border: 1px solid var(--border); border-radius: 20px;
+  padding: 9px 16px; font-size: 13px; font-weight: 500;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); pointer-events: none; white-space: nowrap;
+}

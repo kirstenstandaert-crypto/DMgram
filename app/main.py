@@ -1668,6 +1668,9 @@ async def get_rtc_config(user=Depends(_get_token_user)):
 class PostIn(BaseModel):
     media_id: str
     caption: str = ""
+    song_id: Optional[str] = None
+    song_start: int = 0
+    show_lyrics: bool = False
 
 
 @app.get("/api/users/{user_id}/posts")
@@ -1687,8 +1690,11 @@ async def get_user_posts(user_id: int, user=Depends(_get_token_user)):
             """,
             (user["id"], user_id),
         ).fetchall()
-    return {
-        "posts": [
+    result = []
+    for r in rows:
+        keys = set(r.keys())
+        sid = r["song_id"] if "song_id" in keys else None
+        result.append(
             {
                 "id": r["id"],
                 "user_id": r["user_id"],
@@ -1696,6 +1702,9 @@ async def get_user_posts(user_id: int, user=Depends(_get_token_user)):
                 "display_name": r["display_name"],
                 "avatar_url": r["avatar_url"] or "",
                 "caption": r["caption"] or "",
+                "song_start": (r["song_start"] or 0) if "song_start" in keys else 0,
+                "show_lyrics": bool(r["show_lyrics"]) if "show_lyrics" in keys else False,
+                "song": get_cached_track(sid) if sid else None,
                 "created_at": r["created_at"],
                 "likes_count": r["likes_count"],
                 "liked": bool(r["liked"]),
@@ -1709,9 +1718,8 @@ async def get_user_posts(user_id: int, user=Depends(_get_token_user)):
                     "thumb_url": f"/api/media/thumb/{r['media_id']}",
                 },
             }
-            for r in rows
-        ]
-    }
+        )
+    return {"posts": result}
 
 
 @app.post("/api/posts")
@@ -1722,8 +1730,19 @@ async def create_post(body: PostIn, user=Depends(_get_token_user)):
         if not mf:
             raise HTTPException(status_code=404, detail="Medya bulunamadi")
         cur = conn.execute(
-            "INSERT INTO posts (user_id, media_id, caption, created_at) VALUES (?, ?, ?, ?)",
-            (user["id"], body.media_id, (body.caption or "").strip()[:400], now),
+            """
+            INSERT INTO posts (user_id, media_id, caption, song_id, song_start, show_lyrics, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user["id"],
+                body.media_id,
+                (body.caption or "").strip()[:400],
+                body.song_id or None,
+                max(0, int(body.song_start or 0)),
+                1 if (body.song_id and body.show_lyrics) else 0,
+                now,
+            ),
         )
         pid = cur.lastrowid
     return {"ok": True, "id": pid}

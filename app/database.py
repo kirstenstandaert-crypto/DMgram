@@ -552,6 +552,10 @@ def init_db() -> bool:
                 )"""
             )
 
+        _ensure_column(conn, "posts", "song_id", "TEXT DEFAULT NULL")
+        _ensure_column(conn, "posts", "song_start", "INTEGER DEFAULT 0")
+        _ensure_column(conn, "posts", "show_lyrics", "INTEGER DEFAULT 0")
+
         row = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()
         if row["c"] == 0:
             now = int(time.time())
