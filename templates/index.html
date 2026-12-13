@@ -105,10 +105,6 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/></svg>
           <span>Hikaye</span>
         </button>
-        <button id="nav-note" class="nav-btn" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-          <span>Notum</span>
-        </button>
         <button id="nav-profile" class="nav-btn" type="button">
           <div id="nav-me-avatar" class="avatar nav-av"></div>
           <span>Profil</span>
@@ -133,17 +129,11 @@
           </div>
         </div>
         <div class="topbar-actions">
-          <button id="btn-call-voice" class="icon-btn hidden" title="Sesli Arama">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-          </button>
-          <button id="btn-call-video" class="icon-btn hidden" title="Goruntulu Arama">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
-          </button>
           <button id="btn-chat-playlist" class="icon-btn" title="Calma Listesi & Birlikte Dinle">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
           </button>
-          <button id="btn-chat-theme" class="icon-btn" title="Sohbet Rengi">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18 2 2 0 0 0 2-2v-.5a2 2 0 0 1 2-2h.5a2 2 0 0 0 2-2 6 6 0 0 0-6.5-11.5Z"/></svg>
+          <button id="btn-call-menu" class="icon-btn hidden" title="Sesli / Goruntulu Arama">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
           </button>
         </div>
       </header>
@@ -225,6 +215,9 @@
         <div class="peer-meta flex1">
           <div id="pp-top-username" class="peer-name truncate"></div>
         </div>
+        <button id="btn-profile-sidebar" class="icon-btn hidden" aria-label="Menu ve Ayarlar" title="Menu & Ayarlar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
         <button id="pp-logout-btn" class="icon-btn hidden" title="Cikis Yap">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         </button>
@@ -918,6 +911,112 @@
       </div>
     </div>
   </div>
+
+  <!-- SHEET: ARAMA TURU SEC -->
+  <div id="modal-call-picker" class="modal sheet hidden">
+    <div class="modal-card">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Arama Baslat</h3>
+        <button class="icon-btn tiny close-modal">✕</button>
+      </div>
+      <div class="ma-btn-list">
+        <button id="btn-call-voice" class="ma-btn row gap" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>Sesli Arama</span>
+        </button>
+        <button id="btn-call-video" class="ma-btn row gap" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+          <span>Goruntulu Arama</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROFIL SIDEBAR (YAN MENU & AYARLAR SEKMESI) -->
+  <div id="profile-sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+  <aside id="profile-sidebar" class="profile-sidebar hidden" aria-label="Profil Menusu">
+    <!-- Ana Menu -->
+    <div id="sb-view-menu" class="sb-view">
+      <div class="sb-head">
+        <div class="row gap flex1 truncate">
+          <div id="sb-avatar" class="avatar sm"></div>
+          <div class="truncate">
+            <div id="sb-name" class="bold truncate"></div>
+            <div id="sb-handle" class="muted xs truncate"></div>
+          </div>
+        </div>
+        <button id="btn-sb-close" class="icon-btn tiny" type="button">✕</button>
+      </div>
+      <div class="sb-list">
+        <button id="sb-open-settings" class="sb-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="flex1">Ayarlar</span>
+          <span class="muted">›</span>
+        </button>
+        <button id="sb-edit-profile" class="sb-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span class="flex1">Profili Duzenle</span>
+        </button>
+        <button id="sb-close-friends" class="sb-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span class="flex1">Yakin Arkadaslar</span>
+        </button>
+        <button id="sb-open-admin" class="sb-item hidden" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span class="flex1">Admin &amp; Depolama</span>
+        </button>
+      </div>
+      <div class="sb-footer">
+        <button id="sb-logout" class="sb-item danger-txt" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span class="flex1">Cikis Yap</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Ayarlar Sekmesi -->
+    <div id="sb-view-settings" class="sb-view hidden">
+      <div class="sb-head">
+        <button id="btn-sb-back" class="icon-btn tiny" type="button" title="Geri">‹</button>
+        <div class="bold flex1" style="font-size:16px;">Ayarlar</div>
+        <button id="btn-sb-close-2" class="icon-btn tiny" type="button">✕</button>
+      </div>
+      <div class="sb-settings-body">
+        <div class="sb-sec-title">Vurgu Rengi</div>
+        <div id="settings-accent-grid" class="accent-grid">
+          <button type="button" class="accent-swatch" data-color="#3797F0"><i style="background:#3797F0"></i><span>Mavi</span></button>
+          <button type="button" class="accent-swatch" data-color="#8B5CF6"><i style="background:#8B5CF6"></i><span>Mor</span></button>
+          <button type="button" class="accent-swatch" data-color="#10B981"><i style="background:#10B981"></i><span>Zumrut</span></button>
+          <button type="button" class="accent-swatch" data-color="#F43F5E"><i style="background:#F43F5E"></i><span>Kizil</span></button>
+          <button type="button" class="accent-swatch" data-color="#F97316"><i style="background:#F97316"></i><span>Turuncu</span></button>
+          <button type="button" class="accent-swatch" data-color="#06B6D4"><i style="background:#06B6D4"></i><span>Turkuaz</span></button>
+          <button type="button" class="accent-swatch" data-color="#EC4899"><i style="background:#EC4899"></i><span>Pembe</span></button>
+          <button type="button" class="accent-swatch" data-color="#EAB308"><i style="background:#EAB308"></i><span>Altin</span></button>
+          <button type="button" class="accent-swatch" data-color="#6B7280"><i style="background:#6B7280"></i><span>Gri</span></button>
+        </div>
+
+        <div class="sb-custom-color-row mt-sm">
+          <label class="row space-between clickable flex1">
+            <span class="xs bold">Ozel Renk Sec</span>
+            <input id="settings-custom-color" type="color" value="#3797F0" class="color-picker-input" />
+          </label>
+          <button id="btn-reset-accent" class="btn-ghost xs" type="button">Sifirla</button>
+        </div>
+
+        <div class="sb-sec-title mt">Muzik &amp; Notlar</div>
+        <div class="sb-card">
+          <label class="row space-between clickable">
+            <div>
+              <div class="bold" style="font-size:13.5px;">🎧 Dinlerken Notta Paylas</div>
+              <div class="muted xs">Radyoda caldigin sarki notuna duser</div>
+            </div>
+            <input id="settings-auto-note" type="checkbox" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </aside>
 
   <audio id="global-audio" preload="auto"></audio>
   <script src="/static/app.js"></script>

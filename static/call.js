@@ -30,9 +30,13 @@
   // ---------- SOHBET BUTONLARI (SADECE DM'DE GORUNUR) ----------
   G.onChatChanged = (chat) => {
     const isDM = Boolean(chat && chat.kind === "dm");
-    $("btn-call-voice")?.classList.toggle("hidden", !isDM);
-    $("btn-call-video")?.classList.toggle("hidden", !isDM);
+    $("btn-call-menu")?.classList.toggle("hidden", !isDM);
   };
+
+  on("btn-call-menu", "click", () => {
+    if (!state.activeChat || state.activeChat.kind !== "dm") return;
+    $("modal-call-picker")?.classList.remove("hidden");
+  });
 
   // ---------- ZIL VE CALDIRMA TONU (WEB AUDIO API) ----------
   function stopTone() {
@@ -394,8 +398,8 @@
   };
 
   // ---------- KONTROL BUTONLARI ----------
-  on("btn-call-voice", "click", () => startOutgoingCall("audio"));
-  on("btn-call-video", "click", () => startOutgoingCall("video"));
+  on("btn-call-voice", "click", () => { G.closeModalEl($("modal-call-picker")); startOutgoingCall("audio"); });
+  on("btn-call-video", "click", () => { G.closeModalEl($("modal-call-picker")); startOutgoingCall("video"); });
   on("btn-call-accept", "click", acceptIncomingCall);
   on("btn-call-reject", "click", () => {
     if (call.peer) sendWS({ type: "call_reject", to_user_id: call.peer.id });

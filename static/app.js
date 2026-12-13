@@ -470,7 +470,7 @@
       } else if (msg.type === "group_typing") {
         if (state.activeChat?.kind === "group" && msg.group_id === state.activeChat.id) showPeerTyping(Boolean(msg.is_typing), msg.from_name || "");
       } else if (msg.type === "theme_updated") {
-        if (state.activeChat && state.activeChat.chatKey === msg.chat_key) applyChatAccent(msg.color);
+        // Global vurgu rengi Ayarlar sekmesinden yonetilir
       } else if (msg.type === "playlist_updated") {
         if (state.activeChat && state.activeChat.chatKey === msg.chat_key) loadChatPlaylist();
       } else if (msg.type === "jam_state") {
@@ -893,7 +893,8 @@
     const isMe = user.id === state.me.id;
 
     $("pp-top-username").textContent = "@" + user.username;
-    $("pp-logout-btn").classList.toggle("hidden", !isMe);
+    $("pp-logout-btn").classList.add("hidden");
+    $("btn-profile-sidebar")?.classList.toggle("hidden", !isMe);
     $("pp-avatar").innerHTML = avatarHTML(user);
     $("pp-avatar-ring").classList.toggle("has-story", Boolean(user.has_active_story));
     $("pp-avatar-upload-wrap").classList.toggle("hidden", !isMe);
@@ -1449,7 +1450,7 @@
         api(`/api/chats/${encodeURIComponent(chatKey)}/theme`),
         api(`/api/chats/${encodeURIComponent(chatKey)}/jam`),
       ]);
-      applyChatAccent(themeRes.color);
+      // Vurgu rengi artik Ayarlar sekmesinden yonetilir
       applyJamState(jamRes.jam);
       loadChatPlaylist();
     } catch {}
@@ -2325,7 +2326,7 @@
   window.DMGram = {
     state, $, on, esc, api, audioEl, showPanel,
     renderLyricsAt, notifyListening, loadNotes,
-    openMusicPicker, closeModalEl, closeAllModals, stopAudio, fmtSec, appendOrUpdateMessage, avatarHTML,
+    openMusicPicker, closeModalEl, closeAllModals, stopAudio, fmtSec, appendOrUpdateMessage, avatarHTML, logout,
     sendWS: (obj) => { if (state.ws && state.ws.readyState === 1) { state.ws.send(JSON.stringify(obj)); return true; } return false; },
   };
 

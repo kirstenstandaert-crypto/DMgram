@@ -520,4 +520,86 @@
       btn.disabled = false;
     }
   });
+
+
+  // ---------- PROFIL SIDEBAR & AYARLAR (VURGU RENGI) ----------
+  const DEFAULT_ACCENT = "#3797F0";
+
+  function applyGlobalAccent(hex) {
+    const color = /^#[0-9a-fA-F]{6}$/.test(hex || "") ? hex : DEFAULT_ACCENT;
+    const root = document.documentElement.style;
+    root.setProperty("--blue", color);
+    root.setProperty("--chat-accent", color);
+    root.setProperty("--ring-active", `linear-gradient(135deg, ${color} 0%, #6366F1 60%, ${color} 100%)`);
+    localStorage.setItem("dmgram_accent_color", color);
+
+    const picker = $("settings-custom-color");
+    if (picker) picker.value = color;
+    $("settings-accent-grid")?.querySelectorAll(".accent-swatch").forEach((b) => {
+      b.classList.toggle("active", b.dataset.color.toLowerCase() === color.toLowerCase());
+    });
+  }
+
+  // Acilista kayitli vurgu rengini hemen uygula
+  applyGlobalAccent(localStorage.getItem("dmgram_accent_color") || DEFAULT_ACCENT);
+
+  function openProfileSidebar(startOnSettings = false) {
+    if (!state.me) return;
+    $("sb-avatar").innerHTML = G.avatarHTML(state.me);
+    $("sb-name").textContent = state.me.display_name;
+    $("sb-handle").textContent = "@" + state.me.username;
+    $("sb-open-admin")?.classList.toggle("hidden", state.me.role !== "admin");
+
+    const autoNoteChk = $("settings-auto-note");
+    if (autoNoteChk) autoNoteChk.checked = extra.radioAutoNote;
+
+    $("sb-view-menu").classList.toggle("hidden", startOnSettings);
+    $("sb-view-settings").classList.toggle("hidden", !startOnSettings);
+    $("profile-sidebar-backdrop").classList.remove("hidden");
+    const sb = $("profile-sidebar");
+    sb.classList.remove("hidden");
+    requestAnimationFrame(() => sb.classList.add("open"));
+  }
+
+  function closeProfileSidebar() {
+    const sb = $("profile-sidebar");
+    if (!sb) return;
+    sb.classList.remove("open");
+    $("profile-sidebar-backdrop")?.classList.add("hidden");
+    setTimeout(() => {
+      if (!sb.classList.contains("open")) sb.classList.add("hidden");
+    }, 220);
+  }
+
+  on("btn-profile-sidebar", "click", () => openProfileSidebar(false));
+  on("profile-sidebar-backdrop", "click", closeProfileSidebar);
+  on("btn-sb-close", "click", closeProfileSidebar);
+  on("btn-sb-close-2", "click", closeProfileSidebar);
+
+  on("sb-open-settings", "click", () => {
+    $("sb-view-menu").classList.add("hidden");
+    $("sb-view-settings").classList.remove("hidden");
+  });
+  on("btn-sb-back", "click", () => {
+    $("sb-view-settings").classList.add("hidden");
+    $("sb-view-menu").classList.remove("hidden");
+  });
+
+  on("sb-edit-profile", "click", () => { closeProfileSidebar(); $("btn-pp-edit")?.click(); });
+  on("sb-close-friends", "click", () => { closeProfileSidebar(); $("btn-pp-cf")?.click(); });
+  on("sb-open-admin", "click", () => { closeProfileSidebar(); $("btn-open-admin")?.click(); });
+  on("sb-logout", "click", () => { closeProfileSidebar(); G.logout?.(); });
+
+  $("settings-accent-grid")?.querySelectorAll(".accent-swatch").forEach((b) => {
+    b.addEventListener("click", () => applyGlobalAccent(b.dataset.color));
+  });
+  on("settings-custom-color", "input", (e) => applyGlobalAccent(e.target.value));
+  on("btn-reset-accent", "click", () => applyGlobalAccent(DEFAULT_ACCENT));
+
+  on("settings-auto-note", "change", (e) => {
+    extra.radioAutoNote = e.target.checked;
+    localStorage.setItem("dmgram_radio_auto_note", extra.radioAutoNote ? "1" : "0");
+    if ($("mp-share-note-toggle")) $("mp-share-note-toggle").checked = extra.radioAutoNote;
+  });
+
 })();
