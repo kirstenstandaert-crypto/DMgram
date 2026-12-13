@@ -14,20 +14,17 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: 'gradle'
-          cache-dependency-path: 'android-app/**/*.gradle*'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
       - name: Build Debug APK
         working-directory: android-app
-        run: |
-          gradle assembleDebug --no-daemon --offline || gradle assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload DMGram APK
         uses: actions/upload-artifact@v4
